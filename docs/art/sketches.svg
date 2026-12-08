@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 260" font-family="sans-serif" font-size="14" stroke-linecap="round" stroke-linejoin="round">
+  <rect width="900" height="260" fill="#f4e9d0"/>
+  <!-- Board tile sample: 2x2 checker with rounded corners -->
+  <g transform="translate(20,40)">
+    <rect width="70" height="70" rx="10" fill="#7fb069"/><rect x="72" width="70" height="70" rx="10" fill="#a8d08d"/>
+    <rect y="72" width="70" height="70" rx="10" fill="#a8d08d"/><rect x="72" y="72" width="70" height="70" rx="10" fill="#7fb069"/>
+    <text x="8" y="22" fill="#2b2d42" font-weight="bold">37</text><text x="80" y="22" fill="#2b2d42" font-weight="bold">38</text>
+    <text x="20" y="175" fill="#2b2d42">Board tiles</text>
+  </g>
+  <!-- Snake -->
+  <g transform="translate(190,30)">
+    <path d="M10 150 C 40 100, 80 160, 100 110 S 140 40, 110 20" fill="none" stroke="#4a7c3a" stroke-width="18"/>
+    <path d="M10 150 C 40 100, 80 160, 100 110 S 140 40, 110 20" fill="none" stroke="#7fb069" stroke-width="10" stroke-dasharray="2 14"/>
+    <circle cx="110" cy="18" r="14" fill="#4a7c3a"/><circle cx="105" cy="14" r="3" fill="#fff"/><circle cx="116" cy="14" r="3" fill="#fff"/>
+    <path d="M110 32 l0 10 m0 0 l-4 5 m4 -5 l4 5" stroke="#d1495b" stroke-width="2" fill="none"/>
+    <text x="40" y="185" fill="#2b2d42">Snake</text>
+  </g>
+  <!-- Ladder -->
+  <g transform="translate(360,30)">
+    <line x1="20" y1="160" x2="50" y2="10" stroke="#8b5a2b" stroke-width="8"/>
+    <line x1="70" y1="160" x2="100" y2="10" stroke="#8b5a2b" stroke-width="8"/>
+    <g stroke="#c08552" stroke-width="6">
+      <line x1="26" y1="130" x2="76" y2="130"/><line x1="32" y1="100" x2="82" y2="100"/>
+      <line x1="38" y1="70" x2="88" y2="70"/><line x1="44" y1="40" x2="94" y2="40"/>
+    </g>
+    <text x="35" y="185" fill="#2b2d42">Ladder</text>
+  </g>
+  <!-- Tree -->
+  <g transform="translate(510,30)">
+    <rect x="45" y="100" width="20" height="60" rx="4" fill="#8b5a2b"/>
+    <circle cx="55" cy="70" r="40" fill="#4a7c3a"/><circle cx="30" cy="85" r="25" fill="#7fb069"/><circle cx="80" cy="85" r="25" fill="#7fb069"/>
+    <circle cx="40" cy="60" r="5" fill="#d1495b"/><circle cx="72" cy="72" r="5" fill="#d1495b"/>
+    <text x="38" y="185" fill="#2b2d42">Tree</text>
+  </g>
+  <!-- Log -->
+  <g transform="translate(650,80)">
+    <rect x="0" y="20" width="110" height="40" rx="20" fill="#8b5a2b"/>
+    <ellipse cx="100" cy="40" rx="14" ry="20" fill="#c08552"/>
+    <ellipse cx="100" cy="40" rx="7" ry="10" fill="none" stroke="#8b5a2b" stroke-width="2"/>
+    <path d="M20 32 h40 M30 48 h40" stroke="#5e3b1a" stroke-width="2"/>
+    <text x="40" y="135" fill="#2b2d42">Log</text>
+  </g>
+  <!-- Player token -->
+  <g transform="translate(810,60)">
+    <ellipse cx="30" cy="110" rx="26" ry="8" fill="#2b2d42" opacity="0.2"/>
+    <path d="M10 108 Q 30 30 50 108 Z" fill="#6cc3d5" stroke="#2b2d42" stroke-width="3"/>
+    <circle cx="30" cy="40" r="16" fill="#6cc3d5" stroke="#2b2d42" stroke-width="3"/>
+    <text x="0" y="155" fill="#2b2d42">Token</text>
+  </g>
+</svg>
