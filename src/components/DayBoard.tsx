@@ -55,7 +55,7 @@ export default function DayBoard({ day, tasks, isToday, nowMinute, cols, drawMod
         const sel = inRange(drag.range, h)
         return (
           <g key={h} data-idx={h}>
-            <rect x={col * CELL + 3} y={row * CELL + 3} width={CELL - 6} height={CELL - 6} rx="12" fill={sel ? '#ffe9a8' : night ? '#e6e1ee' : '#fff8e6'} stroke={sel ? '#c98a2b' : '#e2d2a6'} strokeWidth="2" data-idx={h} />
+            <rect x={col * CELL + 3} y={row * CELL + 3} width={CELL - 6} height={CELL - 6} rx="12" fill={sel ? '#ffe9a8' : night ? '#e6e1ee' : '#fff8e6'} stroke={sel ? '#c98a2b' : '#2b2d42'} strokeWidth="2" data-idx={h} />
             <text x={col * CELL + 10} y={row * CELL + 22} className="sq-w" data-idx={h}>
               {hourLabel(h)}
             </text>
@@ -82,7 +82,7 @@ export default function DayBoard({ day, tasks, isToday, nowMinute, cols, drawMod
               const right = (rtl ? joinsBefore : joinsAfter) ? 3 : 0
               const x = p.col * CELL + 3 + p.x0 * (CELL - 6) - left
               return (
-                <rect key={p.hour} x={x} y={y(p.row)} width={(p.x1 - p.x0) * (CELL - 6) + left + right} height={laneH - 3} rx="5" fill={KIND_COLOR[t.type]} stroke="#fff8e6" strokeWidth="1.5" filter="url(#f-soft)" />
+                <rect key={p.hour} x={x} y={y(p.row)} width={(p.x1 - p.x0) * (CELL - 6) + left + right} height={laneH - 3} rx="5" fill={KIND_COLOR[t.type]} stroke="#2b2d42" strokeWidth="2.5" filter="url(#f-soft)" />
               )
             })}
             <text x={Math.min(...[firstP.x0, firstP.x1].map((v) => firstP.col * CELL + 3 + v * (CELL - 6))) + 8} y={y(firstP.row) + (laneH - 3) / 2 + 5} className="bar-icon">

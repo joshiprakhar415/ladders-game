@@ -1,23 +1,35 @@
 // The drawings: tree, snake, ladder and log. Everything is drawn in a 100-unit square so it scales with the board.
 
 import type { ReactNode } from 'react'
+import { densify, tangentAt, wavy, type Pt } from '../lib/board'
 
-export type Pt = { x: number; y: number }
+export type { Pt }
+
+const INK = '#2b2d42'
 
 /** Shared gradients and shadows. Render once inside each board's <defs>. */
 export function Defs() {
+  const grad = (id: string, a: string, b: string, cx = '35%', cy = '30%') => (
+    <radialGradient id={id} cx={cx} cy={cy} r="75%">
+      <stop offset="0" stopColor={a} />
+      <stop offset="1" stopColor={b} />
+    </radialGradient>
+  )
   return (
     <defs>
-      <radialGradient id="g-leaf" cx="35%" cy="30%" r="75%">
-        <stop offset="0" stopColor="#8fd16a" />
-        <stop offset="1" stopColor="#2f7d32" />
-      </radialGradient>
-      <radialGradient id="g-pawn" cx="35%" cy="30%" r="75%">
-        <stop offset="0" stopColor="#ff9a8a" />
-        <stop offset="1" stopColor="#b3261e" />
-      </radialGradient>
+      {grad('g-leaf', '#9be06f', '#2f8a3a')}
+      {grad('g-pawn', '#ff9a8a', '#c0322a')}
+      {grad('g-ball', '#ffffff', '#d9d9e6')}
+      <linearGradient id="g-trunk" x1="0" x2="1">
+        <stop offset="0" stopColor="#a0642d" />
+        <stop offset="1" stopColor="#5e3517" />
+      </linearGradient>
+      <linearGradient id="g-head" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stopColor="#3fcf9c" />
+        <stop offset="1" stopColor="#12775c" />
+      </linearGradient>
       <filter id="f-soft" x="-30%" y="-30%" width="160%" height="160%">
-        <feDropShadow dx="1.5" dy="3" stdDeviation="2.2" floodColor="#2b2417" floodOpacity="0.35" />
+        <feDropShadow dx="2" dy="3" stdDeviation="0.5" floodColor={INK} floodOpacity="0.28" />
       </filter>
     </defs>
   )
@@ -25,12 +37,13 @@ export function Defs() {
 
 export function TreeShape({ cx, cy, scale = 1 }: { cx: number; cy: number; scale?: number }) {
   return (
-    <g transform={`translate(${cx} ${cy}) scale(${scale})`} filter="url(#f-soft)">
-      <ellipse cx="0" cy="30" rx="20" ry="6" fill="#2b2417" opacity="0.18" />
-      <rect x="-5" y="8" width="10" height="24" rx="3" fill="#7a4a22" />
-      <circle cx="-10" cy="4" r="16" fill="url(#g-leaf)" />
-      <circle cx="10" cy="4" r="16" fill="url(#g-leaf)" />
-      <circle cx="0" cy="-10" r="18" fill="url(#g-leaf)" />
+    <g transform={`translate(${cx} ${cy}) scale(${scale * 1.2})`} filter="url(#f-soft)">
+      <ellipse cx="0" cy="30" rx="21" ry="6" fill={INK} opacity="0.2" />
+      <rect x="-6" y="8" width="12" height="24" rx="3" fill="url(#g-trunk)" stroke={INK} strokeWidth="2" />
+      <circle cx="-11" cy="4" r="16" fill="url(#g-leaf)" stroke={INK} strokeWidth="2" />
+      <circle cx="11" cy="4" r="16" fill="url(#g-leaf)" stroke={INK} strokeWidth="2" />
+      <circle cx="0" cy="-10" r="18" fill="url(#g-leaf)" stroke={INK} strokeWidth="2" />
+      <ellipse cx="-6" cy="-16" rx="6" ry="3.5" fill="#fff" opacity="0.45" transform="rotate(-25 -6 -16)" />
     </g>
   )
 }
@@ -43,10 +56,10 @@ export function Pawn({ cx, cy, scale = 1, glide }: { cx: number; cy: number; sca
       aria-label="You are here: now"
     >
       <g className="token-hop">
-        <ellipse cx="0" cy="22" rx="16" ry="5" fill="#2b2417" opacity="0.28" />
-        <path d="M-14 22 Q-12 0 0 -6 Q12 0 14 22 Z" fill="url(#g-pawn)" stroke="#7d1812" strokeWidth="1.5" />
-        <circle cx="0" cy="-14" r="10" fill="url(#g-pawn)" stroke="#7d1812" strokeWidth="1.5" />
-        <circle cx="-3" cy="-17" r="2.5" fill="#fff" opacity="0.7" />
+        <ellipse cx="0" cy="22" rx="16" ry="5" fill={INK} opacity="0.3" />
+        <path d="M-14 22 Q-12 0 0 -6 Q12 0 14 22 Z" fill="url(#g-pawn)" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+        <circle cx="0" cy="-14" r="10" fill="url(#g-pawn)" stroke={INK} strokeWidth="2.2" />
+        <circle cx="-3" cy="-17" r="2.8" fill="#fff" opacity="0.8" />
       </g>
     </g>
   )
@@ -60,75 +73,107 @@ function perp(a: Pt, b: Pt): Pt {
 }
 
 const poly = (pts: Pt[]) => pts.map((p) => `${p.x},${p.y}`).join(' ')
+const shift = (pts: Pt[], dx: number, dy: number) => pts.map((p) => ({ x: p.x + dx, y: p.y + dy }))
 
+/** A round log lying on the board: bark tube, rings, and a cut end at each side. */
 export function LogShape({ pts }: { pts: Pt[] }) {
   const line = pts.length === 1 ? [{ x: pts[0].x - 22, y: pts[0].y }, { x: pts[0].x + 22, y: pts[0].y }] : pts
   const first = line[0]
   const last = line[line.length - 1]
   return (
     <g filter="url(#f-soft)">
-      <polyline points={poly(line)} fill="none" stroke="#7a4a22" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" />
-      <polyline points={poly(line)} fill="none" stroke="#4d2c12" strokeWidth="22" strokeDasharray="2 26" strokeLinejoin="round" opacity="0.55" />
-      <polyline points={poly(line.map((p) => ({ x: p.x - 3, y: p.y - 4 })))} fill="none" stroke="#c48a52" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity="0.8" />
+      <polyline points={poly(line)} fill="none" stroke={INK} strokeWidth="27" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points={poly(line)} fill="none" stroke="#6b3d1a" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" />
+      <polyline points={poly(line)} fill="none" stroke="#4a2810" strokeWidth="22" strokeDasharray="2 22" strokeLinejoin="round" opacity="0.5" />
+      <polyline points={poly(shift(line, -2, -3))} fill="none" stroke="#b97a42" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round" opacity="0.85" />
+      <polyline points={poly(shift(line, -3, -5))} fill="none" stroke="#e8b883" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.8" />
       {[first, last].map((p, i) => (
         <g key={i}>
-          <circle cx={p.x} cy={p.y} r="9" fill="#d9a86c" stroke="#4d2c12" strokeWidth="2" />
-          <circle cx={p.x} cy={p.y} r="4.5" fill="none" stroke="#8a5a2c" strokeWidth="1.5" />
+          <circle cx={p.x} cy={p.y} r="10.5" fill="#e6bd82" stroke={INK} strokeWidth="2.2" />
+          <circle cx={p.x} cy={p.y} r="6.5" fill="none" stroke="#9a6a38" strokeWidth="1.6" />
+          <circle cx={p.x} cy={p.y} r="2.6" fill="#9a6a38" />
         </g>
       ))}
     </g>
   )
 }
 
+/** A wooden ladder with thick rails and rungs, outlined so it looks solid. */
 export function LadderShape({ pts }: { pts: Pt[] }) {
-  const parts: ReactNode[] = []
   const line = pts.length === 1 ? [{ x: pts[0].x, y: pts[0].y - 34 }, { x: pts[0].x, y: pts[0].y + 34 }] : pts
+  const rails: ReactNode[] = []
+  const rungs: ReactNode[] = []
   for (let i = 0; i < line.length - 1; i++) {
     const a = line[i]
     const b = line[i + 1]
     const n = perp(a, b)
     const len = Math.hypot(b.x - a.x, b.y - a.y)
-    const rungs = Math.max(2, Math.round(len / 20))
-    for (const side of [-1, 1])
-      parts.push(
-        <line key={`r${i}${side}`} x1={a.x + n.x * 11 * side} y1={a.y + n.y * 11 * side} x2={b.x + n.x * 11 * side} y2={b.y + n.y * 11 * side} stroke="#b4691b" strokeWidth="6" strokeLinecap="round" />,
-      )
-    for (let k = 0; k <= rungs; k++) {
-      const t = (k + 0.5) / (rungs + 1)
+    const count = Math.max(2, Math.round(len / 20))
+    for (const side of [-1, 1]) {
+      const l = { x1: a.x + n.x * 12 * side, y1: a.y + n.y * 12 * side, x2: b.x + n.x * 12 * side, y2: b.y + n.y * 12 * side }
+      rails.push(<line key={`o${i}${side}`} {...l} stroke={INK} strokeWidth="10" strokeLinecap="round" />)
+      rails.push(<line key={`r${i}${side}`} {...l} stroke="#b9702a" strokeWidth="6" strokeLinecap="round" />)
+      rails.push(<line key={`h${i}${side}`} x1={l.x1 - 1} y1={l.y1 - 1} x2={l.x2 - 1} y2={l.y2 - 1} stroke="#f0b672" strokeWidth="1.8" strokeLinecap="round" />)
+    }
+    for (let k = 0; k <= count; k++) {
+      const t = (k + 0.5) / (count + 1)
       const px = a.x + (b.x - a.x) * t
       const py = a.y + (b.y - a.y) * t
-      parts.push(<line key={`s${i}${k}`} x1={px - n.x * 11} y1={py - n.y * 11} x2={px + n.x * 11} y2={py + n.y * 11} stroke="#e3b560" strokeWidth="4.5" strokeLinecap="round" />)
+      const r = { x1: px - n.x * 12, y1: py - n.y * 12, x2: px + n.x * 12, y2: py + n.y * 12 }
+      rungs.push(<line key={`so${i}${k}`} {...r} stroke={INK} strokeWidth="8" strokeLinecap="round" />)
+      rungs.push(<line key={`s${i}${k}`} {...r} stroke="#f0cd7e" strokeWidth="4.2" strokeLinecap="round" />)
     }
   }
-  return <g filter="url(#f-soft)">{parts}</g>
+  return (
+    <g filter="url(#f-soft)">
+      {rails}
+      {rungs}
+    </g>
+  )
 }
 
+/** A real-looking snake: a tapered body that slithers from side to side, with saddle marks, a head, eyes and a tongue. */
 export function SnakeShape({ pts, fresh }: { pts: Pt[]; fresh?: boolean }) {
-  const line = pts.length === 1 ? [{ x: pts[0].x - 26, y: pts[0].y + 6 }, { x: pts[0].x + 26, y: pts[0].y + 6 }] : pts
-  let d = `M${line[0].x} ${line[0].y}`
-  for (let i = 0; i < line.length - 1; i++) {
-    const a = line[i]
-    const b = line[i + 1]
-    const n = perp(a, b)
-    const s = i % 2 === 0 ? 1 : -1
-    const amp = 16 * s
-    d += ` C${a.x + (b.x - a.x) / 3 + n.x * amp} ${a.y + (b.y - a.y) / 3 + n.y * amp}, ${a.x + (2 * (b.x - a.x)) / 3 - n.x * amp} ${a.y + (2 * (b.y - a.y)) / 3 - n.y * amp}, ${b.x} ${b.y}`
-  }
-  const head = line[line.length - 1]
-  const prev = line[line.length - 2] ?? { x: head.x - 1, y: head.y }
-  const ang = (Math.atan2(head.y - prev.y, head.x - prev.x) * 180) / Math.PI
+  const base = pts.length === 1 ? [{ x: pts[0].x - 28, y: pts[0].y + 6 }, { x: pts[0].x + 28, y: pts[0].y + 6 }] : pts
+  const body = wavy(densify(base, 5), 9, 46)
+  const n = body.length
+  const width = (i: number) => 8 + 10 * Math.sin(Math.min(1, (i / (n - 1)) * 1.15) * Math.PI * 0.5) // tail thin, head thick
+  const segs = (stroke: string, k: number, dx = 0, dy = 0, op = 1) =>
+    body.slice(0, -1).map((p, i) => (
+      <line
+        key={`${stroke}${i}`}
+        x1={p.x + dx}
+        y1={p.y + dy}
+        x2={body[i + 1].x + dx}
+        y2={body[i + 1].y + dy}
+        stroke={stroke}
+        strokeWidth={Math.max(2, width(i) * k)}
+        strokeLinecap="round"
+        opacity={op}
+      />
+    ))
+  const head = body[n - 1]
+  const { tx, ty } = tangentAt(body, n - 1)
+  const ang = (Math.atan2(ty, tx) * 180) / Math.PI
   return (
     <g filter="url(#f-soft)" className={fresh ? 'slither' : undefined}>
-      <path d={d} pathLength={100} fill="none" stroke="#16806a" strokeWidth="17" strokeLinecap="round" strokeLinejoin="round" className="snake-body" />
-      <path d={d} fill="none" stroke="#f0d24a" strokeWidth="6" strokeDasharray="5 13" strokeLinecap="round" opacity="0.9" />
-      <path d={d} fill="none" stroke="#7fd6bd" strokeWidth="4" strokeLinecap="round" opacity="0.45" transform="translate(-2 -3)" />
+      {segs(INK, 1.3)}
+      {segs('#1d9a74', 1)}
+      {body.map((p, i) =>
+        i % 3 === 1 && i < n - 4 ? (
+          <circle key={`d${i}`} cx={p.x} cy={p.y} r={Math.max(1.6, width(i) * 0.28)} fill={i % 6 === 1 ? '#f4d24c' : '#0e5f48'} opacity="0.9" />
+        ) : null,
+      )}
+      {segs('#8ff0cb', 0.28, -1.5, -2.5, 0.7)}
       <g transform={`translate(${head.x} ${head.y}) rotate(${ang})`}>
-        <line x1="12" y1="0" x2="24" y2="0" stroke="#c4271c" strokeWidth="2.5" strokeLinecap="round" />
-        <ellipse cx="2" cy="0" rx="15" ry="12" fill="#16806a" stroke="#0d5645" strokeWidth="1.5" />
-        <circle cx="5" cy="-5" r="3.2" fill="#fff" />
-        <circle cx="5" cy="5" r="3.2" fill="#fff" />
-        <circle cx="6" cy="-5" r="1.5" fill="#222" />
-        <circle cx="6" cy="5" r="1.5" fill="#222" />
+        <path d="M14 0 L27 0 M27 0 L33 -4 M27 0 L33 4" stroke="#d8261c" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+        <ellipse cx="3" cy="0" rx="17" ry="13" fill="url(#g-head)" stroke={INK} strokeWidth="2.2" />
+        <circle cx="6" cy="-7" r="4.4" fill="#fff" stroke={INK} strokeWidth="1.4" />
+        <circle cx="6" cy="7" r="4.4" fill="#fff" stroke={INK} strokeWidth="1.4" />
+        <circle cx="7.4" cy="-7" r="2" fill={INK} />
+        <circle cx="7.4" cy="7" r="2" fill={INK} />
+        <circle cx="13" cy="-3" r="1" fill={INK} />
+        <circle cx="13" cy="3" r="1" fill={INK} />
       </g>
     </g>
   )
@@ -136,5 +181,5 @@ export function SnakeShape({ pts, fresh }: { pts: Pt[]; fresh?: boolean }) {
 
 /** A small arrow that shows an object carries on past the edge of the board or month. */
 export function Arrow({ x, y, dir, color = '#2b2417' }: { x: number; y: number; dir: 1 | -1; color?: string }) {
-  return <path d={`M${x} ${y - 9} L${x + 14 * dir} ${y} L${x} ${y + 9} Z`} fill={color} stroke="#fff8e6" strokeWidth="1.5" />
+  return <path d={`M${x} ${y - 9} L${x + 14 * dir} ${y} L${x} ${y + 9} Z`} fill={color} stroke="#fff" strokeWidth="2" />
 }

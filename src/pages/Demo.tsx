@@ -28,7 +28,6 @@ const SAMPLE: Task[] = [
 
 export default function Demo() {
   const [wide] = useState(() => matchMedia('(min-width: 640px)').matches)
-  const [tilt, setTilt] = useState(true)
   const [view, setView] = useState<'month' | 'day' | 'jan'>('month')
   const day = '2026-12-09'
   return (
@@ -39,10 +38,9 @@ export default function Demo() {
           {(['month', 'day', 'jan'] as const).map((v) => (
             <button key={v} type="button" className={`btn btn-quiet${view === v ? ' on' : ''}`} onClick={() => setView(v)}>{v}</button>
           ))}
-          <button type="button" className={`btn btn-quiet${tilt ? ' on' : ''}`} onClick={() => setTilt(!tilt)}>3D</button>
         </div>
       </header>
-      <div className={`board-wrap${tilt ? ' tilt' : ''}`}>
+      <div className={`board-wrap`}>
         {view === 'month' && <MonthBoard month="2026-12" tasks={SAMPLE} today="2026-12-09" cols={wide ? 7 : 5} drawMode={false} freshId="4" onOpenDay={() => {}} onOpenTask={() => {}} onDraw={() => {}} />}
         {view === 'jan' && <MonthBoard month="2027-01" tasks={SAMPLE} today="2026-12-09" cols={wide ? 7 : 5} drawMode={false} onOpenDay={() => {}} onOpenTask={() => {}} onDraw={() => {}} />}
         {view === 'day' && <DayBoard day={day} tasks={SAMPLE} isToday nowMinute={11 * 60 + 40} cols={wide ? 6 : 4} drawMode={false} onOpenTask={() => {}} onDraw={() => {}} />}

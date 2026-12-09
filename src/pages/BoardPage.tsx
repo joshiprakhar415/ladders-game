@@ -40,25 +40,6 @@ function useOnline() {
   return on
 }
 
-function useFlag(name: string, initial: boolean): [boolean, (v: boolean) => void] {
-  const [v, set] = useState(() => {
-    try {
-      const s = localStorage.getItem(name)
-      return s === null ? initial : s === '1'
-    } catch {
-      return initial
-    }
-  })
-  return [v, (x) => {
-    set(x)
-    try {
-      localStorage.setItem(name, x ? '1' : '0')
-    } catch {
-      /* private mode: the setting just won't be remembered */
-    }
-  }]
-}
-
 /** Phase 4 and 5: the month board and the day board. */
 export default function BoardPage() {
   const { logOut } = useAuth()
@@ -81,7 +62,6 @@ export default function BoardPage() {
   }, [])
 
   const [draw, setDraw] = useState(false)
-  const [tilt, setTilt] = useFlag('board3d', true)
   const [form, setForm] = useState<{ start: string; end: string } | null>(null)
   const [selected, setSelected] = useState<Task | null>(null)
   const [fresh, setFresh] = useState<string | null>(null)
@@ -133,7 +113,6 @@ export default function BoardPage() {
             <button type="button" className="btn btn-quiet" onClick={() => go(today.slice(0, 7))} disabled={month === today.slice(0, 7)}>Today</button>
           )}
           <button type="button" className={`btn btn-quiet${draw ? ' on' : ''}`} aria-pressed={draw} onClick={() => setDraw(!draw)}>✏️ Draw</button>
-          <button type="button" className={`btn btn-quiet${tilt ? ' on' : ''}`} aria-pressed={tilt} onClick={() => setTilt(!tilt)}>3D</button>
           <button type="button" className="btn" onClick={() => openForm()}>＋ Add</button>
         </div>
       </header>
@@ -149,7 +128,7 @@ export default function BoardPage() {
       {note && <p className="notice notice-info" role="status">{note}</p>}
       {draw && <p className="hint">Draw mode: drag across {day ? 'hours' : 'days'} to make a task. Swiping is paused.</p>}
 
-      <div className={`board-wrap${tilt ? ' tilt' : ''}${loading && !tasks ? ' loading' : ''}`} {...swipeHandlers}>
+      <div className={`board-wrap${loading && !tasks ? ' loading' : ''}`} {...swipeHandlers}>
         {day ? (
           <DayBoard day={day} tasks={list} isToday={day === today} nowMinute={now} cols={wide ? 6 : 4} drawMode={draw} onOpenTask={setSelected} onDraw={(r) => { setDraw(false); openForm(r) }} />
         ) : (

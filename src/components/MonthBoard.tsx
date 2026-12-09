@@ -82,7 +82,7 @@ export default function MonthBoard({ month, tasks, today, cols, drawMode, freshI
               height={CELL - 6}
               rx="14"
               fill={sel ? '#ffe9a8' : weekend ? '#f3e3bd' : (c.row + c.col) % 2 ? '#fbf1d6' : '#fff8e6'}
-              stroke={c.day === today ? '#d9a21b' : sel ? '#c98a2b' : '#e2d2a6'}
+              stroke={c.day === today ? '#d9a21b' : sel ? '#c98a2b' : '#2b2d42'}
               strokeWidth={c.day === today ? 5 : 2}
               data-idx={c.n}
             />

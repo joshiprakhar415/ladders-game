@@ -153,3 +153,43 @@ export function hourRangeToInput(day: string, h1: number, h2: number): { start: 
   const hi = Math.max(h1, h2)
   return { start: toLocalInput(day, lo * 60), end: toLocalInput(day, (hi + 1) * 60) }
 }
+
+export interface Pt {
+  x: number
+  y: number
+}
+
+/** Fills a polyline with points about `step` apart, so it can be bent smoothly. */
+export function densify(path: Pt[], step: number): Pt[] {
+  const out: Pt[] = []
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i]
+    const b = path[i + 1]
+    const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / step))
+    for (let k = 0; k < n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n })
+  }
+  out.push(path[path.length - 1])
+  return out
+}
+
+/** The unit direction the path runs in at point i. */
+export function tangentAt(pts: Pt[], i: number): { tx: number; ty: number } {
+  const next = pts[Math.min(i + 1, pts.length - 1)]
+  const prev = pts[Math.max(i - 1, 0)]
+  const dx = next.x - prev.x
+  const dy = next.y - prev.y
+  const len = Math.hypot(dx, dy) || 1
+  return { tx: dx / len, ty: dy / len }
+}
+
+/** Swings a path from side to side like a slithering snake. The first and last points stay where they are. */
+export function wavy(pts: Pt[], amp: number, period: number): Pt[] {
+  let travelled = 0
+  return pts.map((p, i) => {
+    if (i > 0) travelled += Math.hypot(p.x - pts[i - 1].x, p.y - pts[i - 1].y)
+    const { tx, ty } = tangentAt(pts, i)
+    const ease = Math.min(1, i / 3, (pts.length - 1 - i) / 3)
+    const off = Math.sin((travelled / period) * Math.PI * 2) * amp * ease
+    return { x: p.x - ty * off, y: p.y + tx * off }
+  })
+}

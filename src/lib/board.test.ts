@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignLanes, barPieces, dayLayout, dayRangeToInput, hourRangeToInput, monthCells, monthLayout, zigzag } from './board'
+import { assignLanes, barPieces, densify, tangentAt, wavy, dayLayout, dayRangeToInput, hourRangeToInput, monthCells, monthLayout, zigzag } from './board'
 import type { Task } from './tasksApi'
 
 function task(over: Partial<Task> & Pick<Task, 'start' | 'end' | 'days' | 'type'>): Task {
@@ -136,5 +136,35 @@ describe('drag ranges', () => {
   it('turns an hour drag into whole hours', () => {
     expect(hourRangeToInput('2026-12-08', 9, 11)).toEqual({ start: '2026-12-08T09:00', end: '2026-12-08T12:00' })
     expect(hourRangeToInput('2026-12-08', 23, 23)).toEqual({ start: '2026-12-08T23:00', end: '2026-12-09T00:00' })
+  })
+})
+
+describe('curve helpers', () => {
+  it('densify keeps the end points and spaces the rest', () => {
+    const pts = densify([{ x: 0, y: 0 }, { x: 100, y: 0 }], 10)
+    expect(pts).toHaveLength(11)
+    expect(pts[0]).toEqual({ x: 0, y: 0 })
+    expect(pts[10]).toEqual({ x: 100, y: 0 })
+    expect(pts[5].x).toBeCloseTo(50)
+  })
+  it('densify follows a corner', () => {
+    const pts = densify([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }], 10)
+    expect(pts[pts.length - 1]).toEqual({ x: 20, y: 20 })
+    expect(pts).toContainEqual({ x: 20, y: 0 })
+  })
+  it('tangent points along the path', () => {
+    const t = tangentAt([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 20, y: 0 }], 1)
+    expect(t.tx).toBeCloseTo(1)
+    expect(t.ty).toBeCloseTo(0)
+  })
+  it('wavy pins both ends and swings sideways in between', () => {
+    const line = densify([{ x: 0, y: 0 }, { x: 120, y: 0 }], 4)
+    const w = wavy(line, 8, 60)
+    expect(w[0]).toEqual(line[0])
+    expect(w[w.length - 1].y).toBeCloseTo(0)
+    expect(w[w.length - 1].x).toBeCloseTo(120)
+    const swing = Math.max(...w.map((p) => Math.abs(p.y)))
+    expect(swing).toBeGreaterThan(6)
+    expect(swing).toBeLessThanOrEqual(8.01)
   })
 })
