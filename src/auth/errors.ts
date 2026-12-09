@@ -33,6 +33,8 @@ export function friendlyAuthError(err: unknown): string | null {
   const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : ''
   if (SILENT.has(code)) return null
   if (FIREBASE_MESSAGES[code]) return FIREBASE_MESSAGES[code]
+  // The API's own text for a failed email includes the reason (e.g. a wrong Gmail App Password).
+  if (code === 'email_failed' && err instanceof Error && err.message) return err.message
   if (API_MESSAGES[code]) return API_MESSAGES[code]
   return 'Something went wrong. Please try again.'
 }

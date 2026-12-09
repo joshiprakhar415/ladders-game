@@ -74,8 +74,12 @@ def send_verification(user: AuthUser = Depends(signed_in_user)) -> dict[str, str
     try:
         link = make_link("verify", user.email, "/login?verified=1")
         mailer.send_verification_email(user.email, link)
-    except (mailer.MailError, FirebaseError):
-        raise fail(502, "email_failed", "We couldn't send the email. Please try again in a moment.") from None
+    except mailer.MailError as e:
+        why = f" ({e.hint})" if e.hint else ""
+        raise fail(502, "email_failed", f"We couldn't send the email{why}. Please try again in a moment.") from None
+    except (FirebaseError, ValueError) as e:
+        log.error("could not create the verification link: %s %s", type(e).__name__, e)
+        raise fail(502, "email_failed", f"We couldn't send the email (could not create the link: {type(e).__name__}).") from None
     return {"status": "sent"}
 
 

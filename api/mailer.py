@@ -39,7 +39,11 @@ class MailNotConfigured(Exception):
 
 
 class MailError(Exception):
-    pass
+    """Sending failed. `hint` is a safe, human-readable reason (never holds secrets or links)."""
+
+    def __init__(self, message: str, hint: str = ""):
+        super().__init__(message)
+        self.hint = hint
 
 
 def _secret() -> str:
@@ -81,11 +85,11 @@ def _smtp_send(password: str, sender: str, name: str, to: str, subject: str, htm
             server.send_message(msg)
     except smtplib.SMTPAuthenticationError:
         log.error("SMTP login was refused (for Gmail use an App Password, not your normal password)")
-        raise MailError("smtp login refused") from None
+        raise MailError("smtp login refused", "Gmail refused the login. Check MAIL_FROM and that SMTP_PASSWORD is a Gmail App Password.") from None
     except (smtplib.SMTPException, OSError) as e:
         # Log the error type only: the message must never be dumped, it can hold the secret link.
         log.error("SMTP send failed: %s", type(e).__name__)
-        raise MailError("could not send through SMTP") from None
+        raise MailError("could not send through SMTP", f"Could not send through SMTP ({type(e).__name__}).") from None
 
 
 def _post(url: str, headers: dict[str, str], body: dict) -> None:
@@ -101,7 +105,7 @@ def _post(url: str, headers: dict[str, str], body: dict) -> None:
     except urllib.error.HTTPError as e:
         # Log the provider's reason, never the request (it holds the secret link).
         log.error("mail provider rejected the email: %s %s", e.code, e.read()[:300])
-        raise MailError(f"provider returned {e.code}") from None
+        raise MailError(f"provider returned {e.code}", f"The mail provider rejected the email (HTTP {e.code}).") from None
     except (urllib.error.URLError, TimeoutError) as e:
         log.error("could not reach mail provider: %s", e)
         raise MailError("could not reach the mail provider") from None
