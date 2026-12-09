@@ -63,3 +63,27 @@ Tests: `npm test` (frontend) and `npm run test:api` (API).
 ## Health check
 
 `GET /api/health` → `{"status":"ok","firebase":"connected|not configured|error","version":"…"}`
+
+## Phase 3 – Task engine
+
+Tasks live in Firestore at `users/{uid}/tasks/{id}` as `{ name, start, end, months, createdAt }`. Times are stored in UTC and shown in IST (UTC+5:30). `months` (e.g. `["2026-12","2027-01"]`) lets one query fetch a month.
+
+| Endpoint | What it does |
+| --- | --- |
+| `POST /api/tasks` | Create. Overlaps return `{saved:false, warning:"overlap"}`; re-send with `confirm=true` to save anyway. |
+| `GET /api/tasks?month=2026-12` or `?day=2026-12-08` | List one month or one day. |
+| `DELETE /api/tasks/{id}` | Delete your own task. |
+| `GET /api/export` | Download your backup as JSON. |
+| `GET /api/tasks/classify?start&end` | Preview the object type without saving. |
+| `GET /api/object-types` | The rule table. |
+
+Object type is decided by the IST calendar days a task touches; the end time is exclusive (ending exactly at midnight does not touch the next day):
+
+| Days | Object |
+| --- | --- |
+| 1 | tree |
+| 2–3 | ladder |
+| 4–7 | log |
+| 8+ | snake |
+
+Run the rule tests with `npm run test:api`.

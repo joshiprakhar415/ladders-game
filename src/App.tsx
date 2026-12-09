@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { PublicOnly, RequireSignedIn, RequireVerified } from './auth/guards'
 import ForgotPassword from './pages/ForgotPassword'
-import Home from './pages/Home'
+import Tasks from './pages/Tasks'
 import Login from './pages/Login'
 import SignUp from './pages/SignUp'
 import VerifyEmail from './pages/VerifyEmail'
@@ -23,7 +23,7 @@ function AppRoutes() {
   if (!configured) return <NotConfigured />
   return (
     <Routes>
-      <Route path="/" element={<RequireVerified><Home /></RequireVerified>} />
+      <Route path="/" element={<RequireVerified><Tasks /></RequireVerified>} />
       <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
       <Route path="/signup" element={<PublicOnly><SignUp /></PublicOnly>} />
       <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />

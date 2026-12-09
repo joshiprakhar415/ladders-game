@@ -101,3 +101,22 @@ a:hover, .link-btn:hover { color: var(--bark); }
 @media (prefers-reduced-motion: reduce) {
   .btn:hover:not(:disabled), .btn:active:not(:disabled) { transform: none; }
 }
+
+/* ---- Phase 3: task list page ---- */
+.screen-top { align-items: flex-start; }
+.wide-card { width: 100%; max-width: 720px; }
+.wide-card .bar { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.wide-card .who { font-size: 0.85rem; opacity: 0.7; overflow-wrap: anywhere; }
+.task-form { display: grid; gap: 12px; margin: 16px 0; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 520px) { .row2 { grid-template-columns: 1fr; } }
+.preview { margin: 0; }
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; }
+.list-head h2 { margin: 0; font-size: 1.1rem; }
+.task-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 8px; }
+.task-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid rgba(0,0,0,0.12); border-radius: 10px; }
+.task-list .kind { font-size: 1.6rem; }
+.task-list .info { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.task-list .info span { font-size: 0.85rem; opacity: 0.75; }
+.wide-card .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.wide-card .notice ul { margin: 6px 0 10px; padding-left: 20px; }

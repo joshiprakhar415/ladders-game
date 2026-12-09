@@ -9,15 +9,16 @@ from firebase_admin import auth
 from firebase_admin.exceptions import FirebaseError
 from pydantic import BaseModel, Field
 
-from api import mailer, ratelimit
+from api import mailer, ratelimit, tasks
 from api.auth import AuthUser, current_user, fail, signed_in_user
 from api.firebase_admin_client import firebase_status, get_app
 
 log = logging.getLogger("api")
 
 app = FastAPI(title="Ladders Game API", docs_url="/api/docs", openapi_url="/api/openapi.json")
+app.include_router(tasks.router)
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$")
 
 
