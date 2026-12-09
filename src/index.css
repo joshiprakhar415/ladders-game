@@ -248,3 +248,6 @@ a:hover, .link-btn:hover { color: var(--bark); }
   .area-tabs { align-self: center; }
   .area-extra .legend ul { grid-template-columns: 1fr; }
 }
+
+@media (min-width: 900px) { .fab-narrow { display: none; } }
+.day-panel .add-row { margin-top: 0.3rem; }

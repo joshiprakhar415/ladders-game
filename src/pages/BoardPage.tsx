@@ -143,11 +143,6 @@ export default function BoardPage() {
           {loading && !tasks && <p className="board-loading" role="status">Loading…</p>}
         </div>
 
-        {!day && (
-          <div className="add-row">
-            <button type="button" className="add-btn" aria-label="Add a task" onClick={() => openForm()}>＋</button>
-          </div>
-        )}
       </div>
 
       <section className="area-panel day-panel" aria-label={`Tasks on ${dayLabel(panelDay)}`}>
@@ -166,6 +161,9 @@ export default function BoardPage() {
           </ul>
         )}
         {!day && <Link className="btn" to={`/day/${panelDay}`}>Open this day’s timeline</Link>}
+        <div className="add-row">
+          <button type="button" className="add-btn" aria-label="Add a task" onClick={() => openForm()}>＋</button>
+        </div>
       </section>
 
       <div className="area-extra">
@@ -187,7 +185,7 @@ export default function BoardPage() {
         </footer>
       </div>
 
-      {day && <button type="button" className="fab" aria-label="Add a task" onClick={() => openForm()}>＋</button>}
+      {day && <button type="button" className="fab fab-narrow" aria-label="Add a task" onClick={() => openForm()}>＋</button>}
 
       {form && (
         <TaskForm
