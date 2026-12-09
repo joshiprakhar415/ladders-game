@@ -27,7 +27,6 @@ const SAMPLE: Task[] = [
 ]
 
 export default function Demo() {
-  const [wide] = useState(() => matchMedia('(min-width: 640px)').matches)
   const [view, setView] = useState<'month' | 'day' | 'jan'>('month')
   const day = '2026-12-09'
   return (
@@ -43,7 +42,7 @@ export default function Demo() {
       <div className={`board-wrap`}>
         {view === 'month' && <MonthBoard month="2026-12" tasks={SAMPLE} today="2026-12-09" selectedDay="2026-12-09" drawMode={false} freshId="4" onOpenDay={() => {}} onOpenTask={() => {}} onDraw={() => {}} />}
         {view === 'jan' && <MonthBoard month="2027-01" tasks={SAMPLE} today="2026-12-09" selectedDay="2026-12-09" drawMode={false} onOpenDay={() => {}} onOpenTask={() => {}} onDraw={() => {}} />}
-        {view === 'day' && <DayBoard day={day} tasks={SAMPLE} isToday nowMinute={11 * 60 + 40} cols={wide ? 6 : 4} drawMode={false} onOpenTask={() => {}} onDraw={() => {}} />}
+        {view === 'day' && <DayBoard day={day} tasks={SAMPLE} isToday nowMinute={11 * 60 + 40} drawMode={false} onOpenTask={() => {}} onDraw={() => {}} />}
       </div>
     </main>
   )

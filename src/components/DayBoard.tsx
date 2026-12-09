@@ -1,19 +1,20 @@
-import { useMemo, type KeyboardEvent } from 'react'
-import { barPieces, dayLayout, hourRangeToInput, rowsFor, zigzag } from '../lib/board'
-import { hourLabel, formatIst } from '../lib/ist'
+import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
+import { assignLanes, dayLayout, hourRangeToInput, type DayBar } from '../lib/board'
+import { hourLabel } from '../lib/ist'
 import type { Task } from '../lib/tasksApi'
-import { Arrow, Defs, Pawn } from './shapes'
-import { KIND_COLOR, KIND_ICON, KIND_LABEL } from './kinds'
+import { Defs, LadderShape, LogShape, Pawn, SnakeShape, TreeShape } from './shapes'
+import { KIND_LABEL } from './kinds'
 import { inRange, useDragSelect } from './useDragSelect'
 
-const CELL = 100
+/** Pixels per hour, and the width of the strip where multi-day objects (snake, ladder, log) run. */
+const PH = 56
+const LANE_W = 64
 
 interface Props {
   day: string
   tasks: Task[]
   isToday: boolean
   nowMinute: number
-  cols: number
   drawMode: boolean
   onOpenTask: (task: Task) => void
   onDraw: (range: { start: string; end: string }) => void
@@ -26,103 +27,107 @@ const key = (fn: () => void) => (e: KeyboardEvent) => {
   }
 }
 
-/** One day as 24 hour squares in a zigzag. A bar's length is the exact start-to-end time. */
-export default function DayBoard({ day, tasks, isToday, nowMinute, cols, drawMode, onOpenTask, onDraw }: Props) {
-  const { bars, laneCount } = useMemo(() => dayLayout(tasks, day), [tasks, day])
-  const rows = rowsFor(24, cols)
+/** 570 → "9:30 am"; 1440 → "12:00 am". */
+function minuteLabel(min: number): string {
+  const m = min % 1440
+  const h = Math.floor(m / 60)
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`
+}
+
+const describe = (b: DayBar) =>
+  `${KIND_LABEL[b.task.type]}: ${b.task.name}, ${minuteLabel(b.startMin)} to ${minuteLabel(b.endMin)}${b.contBefore ? ', continues from before' : ''}${b.contAfter ? ', continues after' : ''}`
+
+/** One day as a timeline: hour lines down the page, each task as tall as its real duration. */
+export default function DayBoard({ day, tasks, isToday, nowMinute, drawMode, onOpenTask, onDraw }: Props) {
+  const { bars } = useMemo(() => dayLayout(tasks, day), [tasks, day])
+  const trees = bars.filter((b) => b.task.type === 'tree')
+  const longs = bars.filter((b) => b.task.type !== 'tree')
+  const treeLanes = useMemo(() => assignLanes(trees, (b) => [b.startMin, b.endMin - 1]), [trees])
+  const longLanes = useMemo(() => assignLanes(longs, (b) => [b.startMin, b.endMin - 1]), [longs])
+  const stripW = longs.length ? longLanes.count * LANE_W : 0
+
   const drag = useDragSelect(drawMode, (a, b) => onDraw(hourRangeToInput(day, a, b)))
+  const nowRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (isToday) nowRef.current?.scrollIntoView({ block: 'center' })
+  }, [isToday])
 
-  const top = 30
-  const area = CELL - top - 8
-  const laneH = Math.min(30, area / laneCount)
-
-  const nowHour = Math.floor(nowMinute / 60)
-  const nowPos = zigzag(nowHour, cols, rows)
-  const nowFrac = (nowMinute % 60) / 60
+  const nowY = (nowMinute / 60) * PH
 
   return (
-    <svg
-      className={`board-svg${drawMode ? ' drawing' : ''}`}
-      viewBox={`0 0 ${cols * CELL} ${rows * CELL}`}
-      role="group"
-      aria-label={`Hour board for ${day}`}
-      {...drag.handlers}
-    >
-      <Defs />
-      {Array.from({ length: 24 }, (_, h) => {
-        const { row, col } = zigzag(h, cols, rows)
-        const night = h < 6 || h >= 20
-        const sel = inRange(drag.range, h)
-        return (
-          <g key={h} data-idx={h}>
-            <rect x={col * CELL + 3} y={row * CELL + 12} width={CELL - 6} height={CELL - 14} rx="12" fill="#c98a4b" stroke="#2b2d42" strokeWidth="2.5" />
-            <rect x={col * CELL + 3} y={row * CELL + 3} width={CELL - 6} height={CELL - 15} rx="12" fill={sel ? '#ffe9a8' : night ? '#e6e1ee' : '#fff8e6'} stroke={sel ? '#c98a2b' : '#2b2d42'} strokeWidth="2" data-idx={h} />
-            <text x={col * CELL + 10} y={row * CELL + 22} className="sq-w" data-idx={h}>
-              {hourLabel(h)}
-            </text>
-          </g>
-        )
-      })}
+    <div className={`timeline${drawMode ? ' drawing' : ''}`} style={{ height: 24 * PH + 22 }} role="group" aria-label={`Timeline for ${day}`} {...drag.handlers}>
+      <svg width="0" height="0" aria-hidden="true" style={{ position: 'absolute' }}>
+        <Defs />
+      </svg>
+      <div className="tl-inner" style={{ height: 24 * PH }}>
+        {Array.from({ length: 25 }, (_, h) => (
+          <div key={`l${h}`} className="tl-line" style={{ top: h * PH }} />
+        ))}
+        {Array.from({ length: 24 }, (_, h) => (
+          <div key={h} data-idx={h} className={`tl-hour${inRange(drag.range, h) ? ' sel' : ''}`} style={{ top: h * PH, height: PH }}>
+            <span className="tl-label">{hourLabel(h)}</span>
+          </div>
+        ))}
 
-      {bars.map((b) => {
-        const pieces = barPieces(b.startMin, b.endMin, cols)
-        const t = b.task
-        const label = `${KIND_LABEL[t.type]}: ${t.name}, ${formatIst(t.start)} to ${formatIst(t.end)}`
-        const y = (row: number) => row * CELL + top + b.lane * laneH
-        const firstP = pieces[0]
-        const lastP = pieces[pieces.length - 1]
-                return (
-          <g key={t.id} className="obj" role="button" tabIndex={0} aria-label={label} onClick={() => onOpenTask(t)} onKeyDown={key(() => onOpenTask(t))}>
-            {pieces.map((p, k) => {
-              // Join neighbouring hours in the same row, so the bar looks like one piece.
-              const sameRow = (q?: { row: number }) => !!q && q.row === p.row
-              const rtl = p.rtl
-              const joinsBefore = sameRow(pieces[k - 1])
-              const joinsAfter = sameRow(pieces[k + 1])
-              const left = (rtl ? joinsAfter : joinsBefore) ? 3 : 0
-              const right = (rtl ? joinsBefore : joinsAfter) ? 3 : 0
-              const x = p.col * CELL + 3 + p.x0 * (CELL - 6) - left
-              return (
-                <rect key={p.hour} x={x} y={y(p.row)} width={(p.x1 - p.x0) * (CELL - 6) + left + right} height={laneH - 3} rx="5" fill={KIND_COLOR[t.type]} stroke="#2b2d42" strokeWidth="2.5" filter="url(#f-soft)" />
-              )
-            })}
-            <text x={Math.min(...[firstP.x0, firstP.x1].map((v) => firstP.col * CELL + 3 + v * (CELL - 6))) + 8} y={y(firstP.row) + (laneH - 3) / 2 + 5} className="bar-icon">
-              {KIND_ICON[t.type]}
-            </text>
-            {b.contBefore && <Arrow x={firstP.col * CELL + ((firstP.rtl ? -1 : 1) === 1 ? 4 : CELL - 4)} y={y(firstP.row) + (laneH - 3) / 2} dir={(firstP.rtl ? -1 : 1)} color="#fff8e6" />}
-            {b.contAfter && <Arrow x={lastP.col * CELL + ((lastP.rtl ? -1 : 1) === 1 ? CELL - 18 : 18)} y={y(lastP.row) + (laneH - 3) / 2} dir={(lastP.rtl ? -1 : 1)} color="#fff8e6" />}
-            {pieces.map((p) => (
-              <rect key={`h${p.hour}`} x={p.col * CELL + 3} y={y(p.row) - 6} width={CELL - 6} height={laneH + 8} fill="transparent" />
-            ))}
-          </g>
-        )
-      })}
+        <div className="tl-events" style={{ right: stripW + (stripW ? 10 : 0) }}>
+          {trees.map((b, i) => {
+            const lanes = treeLanes.count
+            const lane = treeLanes.lanes[i]
+            const h = ((b.endMin - b.startMin) / 60) * PH
+            const small = h < 40
+            return (
+              <button
+                key={b.task.id}
+                type="button"
+                className={`tl-tree${small ? ' small' : ''}`}
+                style={{ top: (b.startMin / 60) * PH + 1, height: h - 3, left: `${(lane / lanes) * 100}%`, width: `calc(${100 / lanes}% - 4px)` }}
+                aria-label={describe(b)}
+                onClick={() => !drawMode && onOpenTask(b.task)}
+              >
+                <svg viewBox="-24 -28 48 62" width="20" height="22" aria-hidden="true">
+                  <TreeShape cx={0} cy={0} scale={0.75} />
+                </svg>
+                <strong>{b.task.name}</strong>
+                {!small && <span>{minuteLabel(b.startMin)} – {minuteLabel(b.endMin)}</span>}
+              </button>
+            )
+          })}
+        </div>
 
-      {isToday && (
-        <Pawn
-          cx={nowPos.col * CELL + 3 + (nowPos.rtl ? 1 - nowFrac : nowFrac) * (CELL - 6)}
-          cy={nowPos.row * CELL + CELL - 24}
-          scale={0.62}
-          glide
-        />
-      )}
-      {isToday && (
-        <g aria-label="Now" className="now">
-          <line
-            x1={nowPos.col * CELL + (nowPos.rtl ? 1 - nowFrac : nowFrac) * CELL}
-            x2={nowPos.col * CELL + (nowPos.rtl ? 1 - nowFrac : nowFrac) * CELL}
-            y1={nowPos.row * CELL + 4}
-            y2={nowPos.row * CELL + CELL - 4}
-            stroke="#d12f2f"
-            strokeWidth="3"
-            strokeDasharray="5 4"
-          />
-          <path
-            d={`M${nowPos.col * CELL + (nowPos.rtl ? 1 - nowFrac : nowFrac) * CELL - 8} ${nowPos.row * CELL + 1} h16 l-8 11 z`}
-            fill="#d12f2f"
-          />
-        </g>
-      )}
-    </svg>
+        {longs.map((b, i) => {
+          const lane = longLanes.lanes[i]
+          const top = (b.startMin / 60) * PH
+          const h = Math.max(((b.endMin - b.startMin) / 60) * PH, 24)
+          const cx = LANE_W / 2
+          const pts = [{ x: cx, y: 14 }, { x: cx, y: Math.max(h - 14, 30) }]
+          const t = b.task
+          return (
+            <div
+              key={t.id}
+              className="tl-long"
+              style={{ top, height: h, width: LANE_W, right: 8 + (longLanes.count - 1 - lane) * LANE_W }}
+            >
+              <button type="button" className="obj-btn" aria-label={describe(b)} onClick={() => !drawMode && onOpenTask(t)} onKeyDown={key(() => onOpenTask(t))}>
+                <svg width={LANE_W} height={h} viewBox={`0 0 ${LANE_W} ${h}`} style={{ overflow: 'visible' }} aria-hidden="true">
+                  {t.type === 'snake' ? <SnakeShape pts={pts} /> : t.type === 'ladder' ? <LadderShape pts={pts} /> : <LogShape pts={pts} />}
+                </svg>
+              </button>
+            </div>
+          )
+        })}
+
+        {isToday && (
+          <div ref={nowRef} className="tl-now" style={{ top: nowY }} aria-label={`Now, ${minuteLabel(nowMinute)}`}>
+            <span className="tl-dot" />
+            <span className="tl-chip">
+              <svg className="tl-pawn" width="34" height="42" viewBox="-20 -28 40 52" aria-hidden="true">
+                <Pawn cx={0} cy={0} scale={1} glide />
+              </svg>
+              Now {minuteLabel(nowMinute)}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }

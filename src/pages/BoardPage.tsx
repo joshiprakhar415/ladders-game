@@ -14,17 +14,6 @@ import { downloadBackup, objectTypes, type ObjectTypeInfo, type Task } from '../
 const isDay = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v)
 const isMonth = (v: string | null) => !!v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v)
 
-function useMedia(query: string) {
-  const [yes, setYes] = useState(() => matchMedia(query).matches)
-  useEffect(() => {
-    const m = matchMedia(query)
-    const on = () => setYes(m.matches)
-    m.addEventListener('change', on)
-    return () => m.removeEventListener('change', on)
-  }, [query])
-  return yes
-}
-
 function useOnline() {
   const [on, setOn] = useState(navigator.onLine)
   useEffect(() => {
@@ -51,7 +40,6 @@ export default function BoardPage() {
   const day = isDay(dayParam) ? dayParam! : null
   const month = day ? day.slice(0, 7) : isMonth(search.get('m')) ? search.get('m')! : today.slice(0, 7)
 
-  const wide = useMedia('(min-width: 640px)')
   const online = useOnline()
   const { tasks, loading, error, reload } = useMonthTasks(month)
 
@@ -134,7 +122,7 @@ export default function BoardPage() {
 
       <div className={`board-wrap${loading && !tasks ? ' loading' : ''}`} {...swipeHandlers}>
         {day ? (
-          <DayBoard day={day} tasks={list} isToday={day === today} nowMinute={now} cols={wide ? 6 : 4} drawMode={draw} onOpenTask={setSelected} onDraw={(r) => { setDraw(false); openForm(r) }} />
+          <DayBoard day={day} tasks={list} isToday={day === today} nowMinute={now} drawMode={draw} onOpenTask={setSelected} onDraw={(r) => { setDraw(false); openForm(r) }} />
         ) : (
           <MonthBoard month={month} tasks={list} today={today} selectedDay={panelDay} drawMode={draw} freshId={fresh} onOpenDay={setSelDay} onOpenTask={setSelected} onDraw={(r) => { setDraw(false); openForm(r) }} />
         )}

@@ -192,3 +192,26 @@ a:hover, .link-btn:hover { color: var(--bark); }
 .toast button { background: none; border: 0; color: #ffd36a; font-weight: 800; font: inherit; cursor: pointer; min-height: 44px; padding: 0 0.5rem; text-decoration: underline; }
 .toast-bar { position: absolute; left: 0; bottom: 0; height: 4px; background: #ffd36a; animation: drain 5s linear forwards; }
 @keyframes drain { from { width: 100%; } to { width: 0; } }
+
+/* ---- Day timeline ---- */
+.timeline { position: relative; background: #fffaf0; border: 3px solid var(--ink); border-radius: 20px; box-shadow: 0 5px 0 var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none; }
+.timeline.drawing { touch-action: none; cursor: crosshair; }
+.tl-inner { position: absolute; left: 0; right: 0; top: 11px; --gut: 56px; }
+.tl-line { position: absolute; left: var(--gut); right: 0; height: 1px; background: #e6d8ae; pointer-events: none; }
+.tl-hour { position: absolute; left: 0; right: 0; }
+.tl-hour.sel { background: #ffe9a8; }
+.tl-label { position: absolute; left: 0; width: 46px; top: -9px; text-align: right; font-size: 12px; font-weight: 500; line-height: 16px; color: #6e4520; pointer-events: none; }
+.tl-events, .tl-long { position: absolute; }
+.tl-events { left: var(--gut); top: 0; bottom: 0; }
+.timeline.drawing .tl-events, .timeline.drawing .tl-long { pointer-events: none; }
+.tl-tree { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 6px 8px; text-align: left; font: inherit; color: var(--ink); background: linear-gradient(#7fdc6e, #4fb544); border: 2.5px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); overflow: hidden; cursor: pointer; }
+.tl-tree strong { font-size: 14px; font-weight: 600; line-height: 18px; overflow-wrap: anywhere; }
+.tl-tree span { font-size: 12px; line-height: 16px; }
+.tl-tree.small { flex-direction: row; align-items: center; gap: 6px; padding: 0 8px; }
+.tl-tree.small strong { font-size: 13px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-long .obj-btn { display: block; border: 0; background: none; padding: 0; cursor: pointer; }
+.tl-now { position: absolute; left: calc(var(--gut) - 4px); right: 0; height: 3px; margin-top: -1px; background: #e8523f; border-radius: 2px; pointer-events: none; z-index: 4; }
+.tl-dot { position: absolute; left: -6px; top: -6px; width: 14px; height: 14px; border-radius: 50%; background: #e8523f; border: 2.5px solid var(--ink); }
+.tl-chip { position: absolute; left: 12px; top: -12px; background: #e8523f; color: #fff; font-weight: 600; font-size: 12px; line-height: 20px; padding: 0 10px 0 34px; border: 2.5px solid var(--ink); border-radius: 999px; white-space: nowrap; }
+.tl-pawn { position: absolute; left: -2px; top: -26px; }
+@media (min-width: 640px) { .tl-inner { --gut: 64px; } .tl-label { width: 54px; } }
