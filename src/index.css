@@ -223,3 +223,28 @@ a:hover, .link-btn:hover { color: var(--bark); }
 .day-panel .row-btn { text-decoration: none; color: var(--ink); min-height: 40px; padding: 0.2rem 0; }
 .day-panel .row-btn strong { font-size: 0.95rem; }
 .tl-pawn { overflow: visible; }
+
+/* ---- Two-column layout: task list left, calendar right ---- */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; align-items: start;
+  grid-template-areas: "head" "tabs" "board" "panel" "extra"; }
+.area-head { grid-area: head; } .area-tabs { grid-area: tabs; } .area-board { grid-area: board; min-width: 0; } .area-panel { grid-area: panel; } .area-extra { grid-area: extra; }
+.layout .day-panel { margin-top: 0.4rem; }
+.tabs-row { gap: 0.4rem; }
+.tab { min-height: 34px; font-size: 0.85rem; border-width: 2.5px; box-shadow: 0 2px 0 var(--ink); }
+.pill { min-height: 34px; padding: 0 0.75rem; font-size: 0.85rem; border-width: 2.5px; box-shadow: 0 2px 0 var(--ink); }
+.icon-btn { min-width: 38px; min-height: 38px; font-size: 1.35rem; border-width: 2.5px; box-shadow: 0 2px 0 var(--ink); }
+.add-row { display: flex; justify-content: flex-end; margin-top: 0.7rem; }
+.add-btn { width: 52px; height: 52px; border-radius: 50%; border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); background: #e8523f; color: #fff; font-size: 2rem; line-height: 1; cursor: pointer; padding: 0 0 4px; }
+.add-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--ink); }
+.today-tag { margin-left: 0.5rem; padding: 1px 8px; font-size: 0.7rem; font-weight: 600; background: #ffd84d; border: 2px solid var(--ink); border-radius: 999px; vertical-align: middle; }
+.day-panel .row-btn { display: grid; grid-template-columns: auto 1fr; gap: 0 0.55rem; align-items: center; width: 100%; padding: 0.35rem 0.25rem; background: none; border: 0; border-radius: 10px; text-align: left; cursor: pointer; color: var(--ink); font: inherit; }
+.day-panel .row-btn:hover { background: #fff3cf; }
+.day-panel .row-btn .meta { grid-column: 2; font-size: 0.78rem; opacity: 0.75; margin: 0; }
+.day-panel ul { max-height: 46vh; overflow-y: auto; }
+@media (min-width: 900px) {
+  .board-page.layout { max-width: 1160px; padding-bottom: 2rem; column-gap: 1.25rem; grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "tabs head" "panel board" "extra board"; }
+  .area-tabs { align-self: center; }
+  .area-extra .legend ul { grid-template-columns: 1fr; }
+}

@@ -29,38 +29,42 @@ const SAMPLE: Task[] = [
 export default function Demo() {
   const [view, setView] = useState<'month' | 'day' | 'jan'>('month')
   const day = '2026-12-09'
+  const noop = () => {}
   return (
-    <main className="board-page">
-      <header className="board-head">
+    <main className="board-page layout">
+      <header className="area-head">
         <p className="eyebrow">{view === 'day' ? 'Climb the day' : 'Snakes, Ladders & Logs'}</p>
         <div className="board-nav">
           <h1>{view === 'day' ? 'Wed, 9 December' : view === 'jan' ? 'January 2027' : 'December 2026'}</h1>
-          <button type="button" className="pill">Today</button>
           <button type="button" className="icon-btn" aria-label="Previous">‹</button>
           <button type="button" className="icon-btn" aria-label="Next">›</button>
         </div>
-        <div className="tabs-row">
-          <nav className="tabs" aria-label="Views">
-            {([['month', 'Month'], ['day', 'Day'], ['jan', 'Jan']] as const).map(([v, l]) => (
-              <button key={v} type="button" className={`tab${view === v ? ' on' : ''}`} onClick={() => setView(v)}>{l}</button>
-            ))}
-          </nav>
-          <button type="button" className="pill">✏️ Draw</button>
-        </div>
       </header>
-      <div className={`board-wrap`}>
-        {view === 'month' && <MonthBoard month="2026-12" tasks={SAMPLE} today="2026-12-09" selectedDay="2026-12-09" drawMode={false} freshId="4" onOpenDay={() => {}} onOpenTask={() => {}} onDraw={() => {}} />}
-        {view === 'jan' && <MonthBoard month="2027-01" tasks={SAMPLE} today="2026-12-09" selectedDay="2026-12-09" drawMode={false} onOpenDay={() => {}} onOpenTask={() => {}} onDraw={() => {}} />}
-        {view === 'day' && <DayBoard day={day} tasks={SAMPLE} isToday nowMinute={11 * 60 + 40} drawMode={false} onOpenTask={() => {}} onDraw={() => {}} />}
+      <div className="area-tabs tabs-row">
+        <nav className="tabs" aria-label="Views">
+          {([['month', 'Month'], ['day', 'Day'], ['jan', 'Jan']] as const).map(([v, l]) => (
+            <button key={v} type="button" className={`tab${view === v ? ' on' : ''}`} onClick={() => setView(v)}>{l}</button>
+          ))}
+        </nav>
+        <button type="button" className="pill">✏️ Draw</button>
       </div>
-      <section className="day-panel">
-        <h2>Wed 9 December</h2>
+      <div className="area-board">
+        <div className="board-wrap">
+          {view === 'month' && <MonthBoard month="2026-12" tasks={SAMPLE} today="2026-12-09" drawMode={false} freshId="4" onOpenDay={() => setView('day')} onOpenTask={noop} onDraw={noop} />}
+          {view === 'jan' && <MonthBoard month="2027-01" tasks={SAMPLE} today="2026-12-09" drawMode={false} onOpenDay={noop} onOpenTask={noop} onDraw={noop} />}
+          {view === 'day' && <DayBoard day={day} tasks={SAMPLE} isToday nowMinute={11 * 60 + 40} drawMode={false} onOpenTask={noop} onDraw={noop} />}
+        </div>
+        {view !== 'day' && <div className="add-row"><button type="button" className="add-btn" aria-label="Add">＋</button></div>}
+      </div>
+      <section className="area-panel day-panel">
+        <h2>Wed 9 December<span className="today-tag">Today</span></h2>
         <ul>
-          <li><button type="button" className="linklike row-btn"><span className="dot" style={{ background: '#2f7d32' }} /><strong>Standup</strong><span>Tree · 10:00 am – 10:30 am</span></button></li>
+          <li><button type="button" className="row-btn"><span className="dot" style={{ background: '#2f7d32' }} /><strong>Standup</strong><span className="meta">Tree · 10:00 am – 10:30 am</span></button></li>
+          <li><button type="button" className="row-btn"><span className="dot" style={{ background: '#2f7d32' }} /><strong>Review</strong><span className="meta">Tree · 10:00 am – 12:30 pm</span></button></li>
         </ul>
-        <a className="btn" href="#">Open this day’s board</a>
+        <a className="btn" href="#">Open this day’s timeline</a>
       </section>
-      <button type="button" className="fab" aria-label="Add">＋</button>
+      <div className="area-extra" />
     </main>
   )
 }
