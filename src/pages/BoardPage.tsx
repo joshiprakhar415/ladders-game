@@ -102,20 +102,20 @@ export default function BoardPage() {
   return (
     <main className="board-page">
       <header className="board-head">
-        <p className="eyebrow">{day ? 'Climb from the bottom' : 'Snakes, Ladders & Logs'}</p>
+        <p className="eyebrow">{day ? 'Climb the day' : 'Snakes, Ladders & Logs'}</p>
         <div className="board-nav">
-          <h1 aria-live="polite">{day ? dayLabel(day) : monthLabel(month)}</h1>
+          <h1 aria-live="polite">{day ? dayLabel(day).replace(/^(\w{3})\w*, (\d+ \w+).*$/, '$1, $2') : monthLabel(month)}</h1>
+          {!day && month !== today.slice(0, 7) && <button type="button" className="pill" onClick={() => { setSelDay(null); go(today.slice(0, 7)) }}>Today</button>}
           <button type="button" className="icon-btn" aria-label={day ? 'Previous day' : 'Previous month'} onClick={() => (day ? navigate(`/day/${addDays(day, -1)}`) : go(addMonths(month, -1)))}>‹</button>
           <button type="button" className="icon-btn" aria-label={day ? 'Next day' : 'Next month'} onClick={() => (day ? navigate(`/day/${addDays(day, 1)}`) : go(addMonths(month, 1)))}>›</button>
         </div>
-        <nav className="tabs" aria-label="Views">
-          <Link className={`tab${day ? '' : ' on'}`} to={month === today.slice(0, 7) ? '/' : `/?m=${month}`} aria-current={day ? undefined : 'page'}>Month</Link>
-          <Link className={`tab${day ? ' on' : ''}`} to={`/day/${day ?? panelDay}`} aria-current={day ? 'page' : undefined}>Day</Link>
-          <Link className="tab" to="/list">List</Link>
-        </nav>
-        <div className="board-tools">
-          {!day && <button type="button" className="btn btn-quiet" onClick={() => { setSelDay(null); go(today.slice(0, 7)) }} disabled={month === today.slice(0, 7)}>Today</button>}
-          <button type="button" className={`btn btn-quiet${draw ? ' on' : ''}`} aria-pressed={draw} onClick={() => setDraw(!draw)}>✏️ Draw</button>
+        <div className="tabs-row">
+          <nav className="tabs" aria-label="Views">
+            <Link className={`tab${day ? '' : ' on'}`} to={month === today.slice(0, 7) ? '/' : `/?m=${month}`} aria-current={day ? undefined : 'page'}>Month</Link>
+            <Link className={`tab${day ? ' on' : ''}`} to={`/day/${day ?? panelDay}`} aria-current={day ? 'page' : undefined}>Day</Link>
+            <Link className="tab" to="/list">List</Link>
+          </nav>
+          <button type="button" className={`pill${draw ? ' on' : ''}`} aria-pressed={draw} onClick={() => setDraw(!draw)}>✏️ Draw</button>
         </div>
       </header>
 
@@ -159,14 +159,17 @@ export default function BoardPage() {
         </section>
       )}
 
-      <ul className="legend" aria-label="What the objects mean">
-        {(types.length ? types : (['log', 'ladder', 'snake', 'tree'] as const).map((t, i) => ({ type: t, label: KIND_LABEL[t], priority: i + 1, rule: '' }))).map((t) => (
-          <li key={t.type}>
-            <span className="chip" style={{ background: KIND_COLOR[t.type] }} aria-hidden="true">{KIND_ICON[t.type]}</span>
-            <strong>{t.label}</strong>{t.rule && <span> {t.rule.toLowerCase()}</span>}
-          </li>
-        ))}
-      </ul>
+      <details className="legend">
+        <summary>What the objects mean</summary>
+        <ul aria-label="What the objects mean">
+          {(types.length ? types : (['log', 'ladder', 'snake', 'tree'] as const).map((t, i) => ({ type: t, label: KIND_LABEL[t], priority: i + 1, rule: '' }))).map((t) => (
+            <li key={t.type}>
+              <span className="chip" style={{ background: KIND_COLOR[t.type] }} aria-hidden="true">{KIND_ICON[t.type]}</span>
+              <span><strong>{t.label}</strong>{t.rule && <> · {t.rule.toLowerCase()}</>}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
 
       <button type="button" className="fab" aria-label="Add a task" onClick={() => openForm()}>＋</button>
 

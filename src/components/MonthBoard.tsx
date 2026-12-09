@@ -9,7 +9,7 @@ import { inRange, useDragSelect } from './useDragSelect'
 const CELL = 100
 const LANE_GAP = 12
 const COLS = 7
-const HEAD = 34
+const HEAD = 0
 const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 interface Props {
@@ -47,6 +47,12 @@ export default function MonthBoard({ month, tasks, today, selectedDay, drawMode,
   const todayCell = cells.find((c) => c.day === today)
 
   return (
+    <>
+    <div className="cal-head" aria-hidden="true">
+      {WEEK.map((w, i) => (
+        <span key={w} className={i === 0 || i === 6 ? 'wk' : undefined}>{w}</span>
+      ))}
+    </div>
     <svg
       className={`board-svg${drawMode ? ' drawing' : ''}`}
       viewBox={`0 0 ${COLS * CELL} ${HEAD + rows * CELL}`}
@@ -55,9 +61,6 @@ export default function MonthBoard({ month, tasks, today, selectedDay, drawMode,
       {...drag.handlers}
     >
       <Defs />
-      {WEEK.map((w, i) => (
-        <text key={w} x={i * CELL + CELL / 2} y={HEAD - 10} textAnchor="middle" className={`sq-w head${i === 0 || i === 6 ? ' wk' : ''}`}>{w}</text>
-      ))}
       {cells.map((c) => {
         const weekend = c.col === 0 || c.col === 6
         const sel = inRange(drag.range, c.n)
@@ -158,5 +161,6 @@ export default function MonthBoard({ month, tasks, today, selectedDay, drawMode,
 
       {todayCell && <Pawn key={month} cx={todayCell.col * CELL + 24} cy={HEAD + todayCell.row * CELL + CELL - 38} scale={0.62} />}
     </svg>
+    </>
   )
 }
