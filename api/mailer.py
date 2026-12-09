@@ -59,11 +59,13 @@ def is_configured() -> bool:
 
 def _smtp_send(password: str, sender: str, name: str, to: str, subject: str, html_body: str, text_body: str) -> None:
     host = os.environ.get("SMTP_HOST") or "smtp.gmail.com"
+    explicit = os.environ.get("SMTP_PORT")
     try:
-        port = int(os.environ.get("SMTP_PORT") or 465)
+        ports = [int(explicit)] if explicit else [465, 587]  # unset: try SSL first, then STARTTLS
     except ValueError:
-        raise MailError("SMTP_PORT is not a number") from None
+        raise MailError("SMTP_PORT is not a number", "SMTP_PORT must be a number such as 465 or 587.") from None
     user = os.environ.get("SMTP_USER") or sender
+    password = password.replace(" ", "")  # Google shows App Passwords in groups of four
 
     msg = EmailMessage()
     msg["From"] = formataddr((name, sender))
@@ -72,24 +74,32 @@ def _smtp_send(password: str, sender: str, name: str, to: str, subject: str, htm
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
 
-    context = ssl.create_default_context()
-    try:
-        if port == 465:
-            server = smtplib.SMTP_SSL(host, port, timeout=TIMEOUT_SECONDS, context=context)
-        else:
-            server = smtplib.SMTP(host, port, timeout=TIMEOUT_SECONDS)
-        with server:
-            if port != 465:
-                server.starttls(context=context)
-            server.login(user, password)
-            server.send_message(msg)
-    except smtplib.SMTPAuthenticationError:
-        log.error("SMTP login was refused (for Gmail use an App Password, not your normal password)")
-        raise MailError("smtp login refused", "Gmail refused the login. Check MAIL_FROM and that SMTP_PASSWORD is a Gmail App Password.") from None
-    except (smtplib.SMTPException, OSError) as e:
-        # Log the error type only: the message must never be dumped, it can hold the secret link.
-        log.error("SMTP send failed: %s", type(e).__name__)
-        raise MailError("could not send through SMTP", f"Could not send through SMTP ({type(e).__name__}).") from None
+    last: Exception | None = None
+    for port in ports:
+        context = ssl.create_default_context()
+        try:
+            if port == 465:
+                server = smtplib.SMTP_SSL(host, port, timeout=TIMEOUT_SECONDS, context=context)
+            else:
+                server = smtplib.SMTP(host, port, timeout=TIMEOUT_SECONDS)
+            with server:
+                if port != 465:
+                    server.starttls(context=context)
+                server.login(user, password)
+                server.send_message(msg)
+            return
+        except smtplib.SMTPAuthenticationError:
+            log.error("SMTP login was refused (for Gmail use an App Password, not your normal password)")
+            raise MailError(
+                "smtp login refused",
+                "Gmail refused the login. Check MAIL_FROM and that SMTP_PASSWORD is a Gmail App Password.",
+            ) from None
+        except (smtplib.SMTPException, OSError) as e:
+            # Log the error type only: the message must never be dumped, it can hold the secret link.
+            log.error("SMTP send failed on port %s: %s", port, type(e).__name__)
+            last = e
+    kind = type(last).__name__ if last else "unknown"
+    raise MailError("could not send through SMTP", f"Could not send through SMTP ({kind}) on ports {', '.join(map(str, ports))}.") from None
 
 
 def _post(url: str, headers: dict[str, str], body: dict) -> None:
