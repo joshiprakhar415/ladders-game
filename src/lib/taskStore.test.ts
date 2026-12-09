@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./firebase', () => ({ auth: { currentUser: { uid: 'u1' } } }))
 const listMonth = vi.fn()
 const deleteTask = vi.fn()
-vi.mock('./tasksApi', () => ({ listMonth: (m: string) => listMonth(m), deleteTask: (id: string) => deleteTask(id) }))
+vi.mock('./tasksApi', () => ({ listMonth: (m: string) => listMonth(m), deleteTask: (...args: unknown[]) => deleteTask(...args) }))
 
-import { _resetForTests, addTaskToCache, loadMonth, scheduleDelete, undoDelete, UNDO_MS } from './taskStore'
+import { _resetForTests, addTaskToCache, flushPendingDeletes, isPendingDelete, loadMonth, scheduleDelete, undoDelete, UNDO_MS } from './taskStore'
 import type { Task } from './tasksApi'
 
 const t = (id: string, months = ['2026-12']): Task =>
@@ -93,6 +93,19 @@ describe('delete with undo', () => {
     scheduleDelete(t('a'), () => {})
     scheduleDelete(t('a'), () => {})
     vi.advanceTimersByTime(UNDO_MS)
+    expect(deleteTask).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('flushing deletes', () => {
+  it('sends waiting deletes straight away (log out, closing the tab) and does not send them twice', async () => {
+    deleteTask.mockResolvedValue({})
+    scheduleDelete(t('a'), () => undefined)
+    expect(isPendingDelete('a')).toBe(true)
+    await flushPendingDeletes()
+    expect(deleteTask).toHaveBeenCalledWith('a', true)
+    expect(isPendingDelete('a')).toBe(false)
+    await vi.advanceTimersByTimeAsync(UNDO_MS + 100)
     expect(deleteTask).toHaveBeenCalledTimes(1)
   })
 })

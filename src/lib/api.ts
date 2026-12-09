@@ -41,6 +41,9 @@ export async function apiFetch<T = unknown>(path: string, { json, authed = true,
       if (body?.detail?.code) {
         code = body.detail.code
         message = body.detail.message ?? message
+      } else if (res.status === 422) {
+        code = 'invalid_input'
+        message = 'Some of the details are not valid. Check them and try again.'
       }
     } catch {
       /* body was not JSON */

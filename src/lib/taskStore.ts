@@ -117,6 +117,22 @@ export function scheduleDelete(task: Task, onFail: (message: string) => void) {
   emit()
 }
 
+/** Send every waiting delete now. Used on log out and when the page is closing, so "Deleted" always means deleted. */
+export function flushPendingDeletes(): Promise<unknown> {
+  const jobs = [...pending.values()].map((p) => {
+    clearTimeout(p.timer)
+    return deleteTask(p.task.id, true).then(
+      () => removeFromCache(p.task.id),
+      () => undefined,
+    )
+  })
+  pending.clear()
+  emit()
+  return Promise.all(jobs)
+}
+
+export const isPendingDelete = (id: string) => pending.has(id)
+
 export function undoDelete(id: string) {
   const p = pending.get(id)
   if (!p) return
@@ -165,4 +181,11 @@ export function useMonthTasks(month: string) {
 /** Test hook. */
 export function _resetForTests() {
   clearTaskCache()
+}
+
+// Closing or leaving the tab inside the undo window must still delete: send the requests with keepalive.
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    if (pending.size) void flushPendingDeletes()
+  })
 }

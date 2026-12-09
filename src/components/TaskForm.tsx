@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ApiError } from '../lib/api'
 import { formatDay, formatIst, istInputToIso } from '../lib/ist'
-import { addTaskToCache } from '../lib/taskStore'
+import { addTaskToCache, isPendingDelete } from '../lib/taskStore'
 import { classify, createTask, type Classification, type Task } from '../lib/tasksApi'
 import Modal from './Modal'
 import { KIND_ICON, KIND_LABEL } from './kinds'
@@ -55,8 +55,14 @@ export default function TaskForm({ initialStart, initialEnd, onClose, onSaved }:
     setBusy(true)
     setError(null)
     try {
-      const r = await createTask(name, s, e, confirm)
-      if (!r.saved) return setClashes(r.overlaps)
+      let r = await createTask(name, s, e, confirm)
+      if (!r.saved) {
+        // Tasks you just deleted (still in the undo window) are not real clashes.
+        const real = r.overlaps.filter((c) => !isPendingDelete(c.id))
+        if (real.length) return setClashes(real)
+        r = await createTask(name, s, e, true)
+        if (!r.saved) return
+      }
       addTaskToCache(r.task)
       onSaved(r.task)
     } catch (err) {
@@ -85,13 +91,13 @@ export default function TaskForm({ initialStart, initialEnd, onClose, onSaved }:
           <div className="field">
             <label htmlFor="f-start">Starts (IST)</label>
             <div className="field-box">
-              <input id="f-start" type="datetime-local" value={start} onChange={(x) => setStart(x.target.value)} required />
+              <input id="f-start" type="datetime-local" value={start} onChange={(x) => { setStart(x.target.value); setClashes(null) }} required />
             </div>
           </div>
           <div className="field">
             <label htmlFor="f-end">Ends (IST)</label>
             <div className="field-box">
-              <input id="f-end" type="datetime-local" value={end} onChange={(x) => setEnd(x.target.value)} required />
+              <input id="f-end" type="datetime-local" value={end} onChange={(x) => { setEnd(x.target.value); setClashes(null) }} required />
             </div>
           </div>
         </div>

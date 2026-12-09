@@ -5,6 +5,8 @@ import os
 import re
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from firebase_admin import auth
 from firebase_admin.exceptions import FirebaseError
 from pydantic import BaseModel, Field
@@ -18,6 +20,19 @@ log = logging.getLogger("api")
 app = FastAPI(title="Ladders Game API", docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.include_router(tasks.router)
 app.include_router(diagnostics.router)
+
+
+
+@app.exception_handler(RequestValidationError)
+async def bad_input(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """One error shape for every 422: {detail: {code, message}}, which is what the web app reads."""
+    fields = {str(part) for err in exc.errors() for part in err.get("loc", ())[1:2]}
+    what = f" ({', '.join(sorted(fields))})" if fields else ""
+    return JSONResponse(
+        status_code=422,
+        content={"detail": {"code": "invalid_input", "message": f"Some of the details aren't valid{what}. Check them and try again."}},
+    )
+
 
 VERSION = "0.5.0"
 EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s]{2,}$")

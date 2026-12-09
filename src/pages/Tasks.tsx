@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { Notice } from '../components/AuthLayout'
 import { ApiError } from '../lib/api'
-import { clearTaskCache } from '../lib/taskStore'
+import { clearTaskCache, flushPendingDeletes } from '../lib/taskStore'
 import { currentMonthIst, formatDay, formatIst, istInputToIso, nextHourIst } from '../lib/ist'
 import {
   classify,
@@ -246,7 +246,7 @@ export default function Tasks() {
           <button type="button" className="btn btn-quiet" onClick={() => void backup()}>
             Download my backup
           </button>
-          <button type="button" className="btn btn-quiet" onClick={() => void logOut().then(() => { clearTaskCache(); navigate('/login', { replace: true }) })}>
+          <button type="button" className="btn btn-quiet" onClick={() => void flushPendingDeletes().then(logOut).then(() => { clearTaskCache(); navigate('/login', { replace: true }) })}>
             Log out
           </button>
         </div>

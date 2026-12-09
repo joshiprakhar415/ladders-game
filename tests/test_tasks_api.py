@@ -289,3 +289,28 @@ def test_client_errors_are_logged_and_limited(env, caplog):
 
 def test_client_errors_need_a_login(env):
     assert env.client.post("/api/client-errors", json={"message": "x"}).status_code == 401
+
+
+# ---------------------------------------------------------------- hardening found by exploratory testing
+@pytest.mark.parametrize(
+    "start, end",
+    [("9999-12-31T23:00:00Z", "9999-12-31T23:30:00Z"), ("0001-01-01T00:00:00+05:30", "0001-01-01T01:00:00+05:30"), ("1999-12-31T00:00:00Z", "1999-12-31T01:00:00Z")],
+)
+def test_extreme_dates_are_rejected_not_crashed(env, start, end):
+    r = post(env, start=start, end=end)
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "date_out_of_range"
+
+
+def test_invisible_only_name_is_rejected(env):
+    assert post(env, name="​​ ﻿").json()["detail"]["code"] == "name_required"
+
+
+def test_sub_minute_task_gets_a_clear_message(env):
+    r = post(env, start="2026-12-10T09:00:10Z", end="2026-12-10T09:00:50Z")
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "too_short"
+
+
+def test_malformed_input_uses_the_same_error_shape(env):
+    r = post(env, start="tomorrow")
+    assert r.status_code == 422
+    assert r.json()["detail"]["code"] == "invalid_input" and "start" in r.json()["detail"]["message"]

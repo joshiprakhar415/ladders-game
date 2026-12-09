@@ -8,6 +8,7 @@ A task occupies the half-open time range [start, end). A task that ends exactly 
 touch the next day.
 """
 
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
@@ -15,6 +16,9 @@ IST = timezone(timedelta(hours=5, minutes=30), "IST")
 
 MAX_NAME_LENGTH = 100
 MAX_DURATION = timedelta(days=366)
+# Years the calendar accepts. Outside this the IST conversion can overflow and nobody plans that far.
+MIN_START = datetime(2000, 1, 1, tzinfo=timezone.utc)
+MAX_END = datetime(2101, 1, 1, tzinfo=timezone.utc)
 
 
 class TaskRuleError(ValueError):
@@ -59,18 +63,26 @@ def to_utc_minute(value: datetime) -> datetime:
     """UTC, with seconds and microseconds dropped: tasks are exact to the minute."""
     if value.tzinfo is None or value.utcoffset() is None:
         raise TaskRuleError("timezone_required", "Times must include a timezone.")
-    return value.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    try:
+        return value.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    except OverflowError:  # year 1 or 9999 with an offset
+        raise TaskRuleError("date_out_of_range", "Pick a date between 2000 and 2100.") from None
 
 
 def validate_task(name: str, start: datetime, end: datetime) -> tuple[str, datetime, datetime]:
     """Check the rules and return the cleaned (name, start, end) with times in UTC."""
-    clean = " ".join(name.split())
+    # Drop invisible characters (zero-width spaces and other "format" characters) so a name can't look empty.
+    clean = " ".join("".join(ch for ch in name if unicodedata.category(ch) != "Cf").split())
     if not clean:
         raise TaskRuleError("name_required", "Give the task a name.")
     if len(clean) > MAX_NAME_LENGTH:
         raise TaskRuleError("name_too_long", f"Keep the name under {MAX_NAME_LENGTH} characters.")
     s, e = to_utc_minute(start), to_utc_minute(end)
+    if s < MIN_START or e > MAX_END:
+        raise TaskRuleError("date_out_of_range", "Pick a date between 2000 and 2100.")
     if e <= s:
+        if end > start:  # only the seconds were dropped
+            raise TaskRuleError("too_short", "A task must last at least one minute.")
         raise TaskRuleError("end_before_start", "The end must be after the start.")
     if e - s > MAX_DURATION:
         raise TaskRuleError("too_long", "A task can last at most 366 days.")

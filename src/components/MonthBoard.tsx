@@ -106,7 +106,7 @@ export default function MonthBoard({ month, tasks, today, selectedDay, drawMode,
               onKeyDown={key(() => onOpenTask(t))}
             >
               <TreeShape cx={x} cy={c.y + 8} scale={many === 1 ? 0.9 : 0.55} />
-              <rect x={x - 22} y={c.y - 28} width="44" height="64" fill="transparent" />
+              <rect x={x - 30} y={c.y - 36} width="60" height="80" fill="transparent" />
               {i === 2 && more > 0 && (
                 <text x={x + 14} y={c.y + 36} className="more">
                   +{more}
@@ -140,8 +140,8 @@ export default function MonthBoard({ month, tasks, today, selectedDay, drawMode,
               {t.type === 'snake' ? <SnakeShape pts={pts} fresh={t.id === freshId} /> : <Shape pts={pts} />}
               {before && <Arrow x={pts[0].x - 40} y={pts[0].y} dir={1} color={KIND_COLOR[t.type]} />}
               {after && <Arrow x={pts[pts.length - 1].x + 26} y={pts[pts.length - 1].y} dir={1} color={KIND_COLOR[t.type]} />}
-              <polyline points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke="transparent" strokeWidth="46" strokeLinecap="round" strokeLinejoin="round" />
-              {pts.length === 1 && <circle cx={pts[0].x} cy={pts[0].y} r="30" fill="transparent" />}
+              <polyline points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke="transparent" strokeWidth="72" strokeLinecap="round" strokeLinejoin="round" />
+              {pts.length === 1 && <circle cx={pts[0].x} cy={pts[0].y} r="40" fill="transparent" />}
             </g>
           )
         })

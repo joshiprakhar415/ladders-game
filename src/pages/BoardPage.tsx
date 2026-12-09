@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import DayBoard from '../components/DayBoard'
 import MonthBoard from '../components/MonthBoard'
@@ -8,7 +8,7 @@ import TaskDetail from '../components/TaskDetail'
 import TaskForm from '../components/TaskForm'
 import UndoToasts from '../components/UndoToasts'
 import { addDays, addMonths, dayLabel, formatIst, minutesIst, monthLabel, nextHourIst, todayIst } from '../lib/ist'
-import { clearTaskCache, scheduleDelete, useMonthTasks } from '../lib/taskStore'
+import { clearTaskCache, flushPendingDeletes, scheduleDelete, useMonthTasks } from '../lib/taskStore'
 import { downloadBackup, objectTypes, type ObjectTypeInfo, type Task } from '../lib/tasksApi'
 
 const isDay = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v)
@@ -57,6 +57,13 @@ export default function BoardPage() {
   const [note, setNote] = useState<string | null>(null)
   const [types, setTypes] = useState<ObjectTypeInfo[]>([])
 
+  // Messages fade away on their own so an old "Saved" never lingers.
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => setNote(null), 6000)
+    return () => clearTimeout(t)
+  }, [note])
+
   useEffect(() => {
     objectTypes().then((r) => setTypes(r.types)).catch(() => undefined)
   }, [])
@@ -88,6 +95,9 @@ export default function BoardPage() {
       setNote('Could not download the backup.')
     }
   }
+
+  // A day in the address that isn't a real date (like /day/2026-02-30) goes back to the month board.
+  if (dayParam !== undefined && !day) return <Navigate to="/" replace />
 
   return (
     <main className="board-page">
@@ -161,8 +171,9 @@ export default function BoardPage() {
       <button type="button" className="fab" aria-label="Add a task" onClick={() => openForm()}>＋</button>
 
       <footer className="board-foot">
+        <button type="button" className="linklike" onClick={() => void reload()}>Refresh</button>
         <button type="button" className="linklike" onClick={() => void backup()}>Download my backup</button>
-        <button type="button" className="linklike" onClick={() => void logOut().then(() => { clearTaskCache(); navigate('/login', { replace: true }) })}>Log out</button>
+        <button type="button" className="linklike" onClick={() => void flushPendingDeletes().then(logOut).then(() => { clearTaskCache(); navigate('/login', { replace: true }) })}>Log out</button>
       </footer>
 
       {form && (

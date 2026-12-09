@@ -181,10 +181,13 @@ def test_name_length_limit():
 
 def test_end_must_be_after_start():
     t = ist(2026, 12, 8, 9)
-    for end in (t, t - timedelta(minutes=1), t + timedelta(seconds=30)):  # equal, earlier, same minute
+    for end in (t, t - timedelta(minutes=1)):  # equal, earlier
         with pytest.raises(r.TaskRuleError) as e:
             r.validate_task("x", t, end)
         assert e.value.code == "end_before_start"
+    with pytest.raises(r.TaskRuleError) as e:  # later, but in the same minute
+        r.validate_task("x", t, t + timedelta(seconds=30))
+    assert e.value.code == "too_short"
 
 
 def test_naive_times_are_rejected():

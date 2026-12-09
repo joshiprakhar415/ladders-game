@@ -37,7 +37,8 @@ export const createTask = (name: string, start: string, end: string, confirm = f
 
 export const listMonth = (month: string) => apiFetch<{ tasks: Task[] }>(`/api/tasks?month=${encodeURIComponent(month)}`)
 
-export const deleteTask = (id: string) => apiFetch<unknown>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const deleteTask = (id: string, keepalive = false) =>
+  apiFetch<unknown>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE', keepalive })
 
 export const classify = (start: string, end: string) =>
   apiFetch<Classification>(`/api/tasks/classify?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`)
