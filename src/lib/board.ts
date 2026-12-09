@@ -9,14 +9,18 @@ export interface Cell {
   day: string
   row: number
   col: number
+  rtl: boolean
   weekday: string
 }
 
-/** Zigzag: row 0 runs left to right, row 1 right to left, and so on. `i` is the 0-based position. */
-export function zigzag(i: number, cols: number): { row: number; col: number } {
-  const row = Math.floor(i / cols)
+/** Zigzag: the first row runs left to right, the next right to left, and so on.
+ *  Without `rows` the path starts at the top (month board). With `rows` it starts at the bottom and climbs,
+ *  like a real snakes-and-ladders board (day board). `rtl` says which way the path runs along that row. */
+export function zigzag(i: number, cols: number, rows?: number): { row: number; col: number; rtl: boolean } {
+  const band = Math.floor(i / cols)
   const c = i % cols
-  return { row, col: row % 2 === 0 ? c : cols - 1 - c }
+  const rtl = band % 2 === 1
+  return { row: rows === undefined ? band : rows - 1 - band, col: rtl ? cols - 1 - c : c, rtl }
 }
 
 export function monthCells(month: string, cols: number): Cell[] {
@@ -115,6 +119,7 @@ export interface Piece {
   hour: number
   row: number
   col: number
+  rtl: boolean
   /** Position inside the square, 0 to 1 from the left edge, already mirrored for right-to-left rows. */
   x0: number
   x1: number
@@ -122,13 +127,13 @@ export interface Piece {
 
 /** Cuts a bar into one piece per hour square, so its length matches the exact start and end minutes. */
 export function barPieces(startMin: number, endMin: number, cols: number): Piece[] {
+  const rows = rowsFor(24, cols)
   const out: Piece[] = []
   for (let h = Math.floor(startMin / 60); h < Math.ceil(endMin / 60); h++) {
     const a = (Math.max(startMin, h * 60) - h * 60) / 60
     const b = (Math.min(endMin, (h + 1) * 60) - h * 60) / 60
-    const { row, col } = zigzag(h, cols)
-    const rtl = row % 2 === 1
-    out.push({ hour: h, row, col, x0: rtl ? 1 - b : a, x1: rtl ? 1 - a : b })
+    const { row, col, rtl } = zigzag(h, cols, rows)
+    out.push({ hour: h, row, col, rtl, x0: rtl ? 1 - b : a, x1: rtl ? 1 - a : b })
   }
   return out
 }

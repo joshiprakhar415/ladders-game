@@ -35,9 +35,13 @@ export function TreeShape({ cx, cy, scale = 1 }: { cx: number; cy: number; scale
   )
 }
 
-export function Pawn({ cx, cy, scale = 1 }: { cx: number; cy: number; scale?: number }) {
+export function Pawn({ cx, cy, scale = 1, glide }: { cx: number; cy: number; scale?: number; glide?: boolean }) {
   return (
-    <g className="token" transform={`translate(${cx} ${cy}) scale(${scale})`} aria-label="You are here: today">
+    <g
+      className="token"
+      style={{ transform: `translate(${cx}px, ${cy}px) scale(${scale})`, transition: glide ? 'transform 1.2s ease' : undefined }}
+      aria-label="You are here: now"
+    >
       <g className="token-hop">
         <ellipse cx="0" cy="22" rx="16" ry="5" fill="#2b2417" opacity="0.28" />
         <path d="M-14 22 Q-12 0 0 -6 Q12 0 14 22 Z" fill="url(#g-pawn)" stroke="#7d1812" strokeWidth="1.5" />

@@ -11,9 +11,16 @@ const ist = (d: string, hm: string) => new Date(`${d}T${hm}:00+05:30`).toISOStri
 describe('zigzag', () => {
   it('runs left to right then right to left', () => {
     expect([0, 1, 2, 3, 4, 5, 6].map((i) => zigzag(i, 3))).toEqual([
-      { row: 0, col: 0 }, { row: 0, col: 1 }, { row: 0, col: 2 },
-      { row: 1, col: 2 }, { row: 1, col: 1 }, { row: 1, col: 0 },
-      { row: 2, col: 0 },
+      { row: 0, col: 0, rtl: false }, { row: 0, col: 1, rtl: false }, { row: 0, col: 2, rtl: false },
+      { row: 1, col: 2, rtl: true }, { row: 1, col: 1, rtl: true }, { row: 1, col: 0, rtl: true },
+      { row: 2, col: 0, rtl: false },
+    ])
+  })
+  it('starts at the bottom and climbs when given the row count (day board)', () => {
+    expect([0, 2, 3, 5, 6].map((i) => zigzag(i, 3, 3))).toEqual([
+      { row: 2, col: 0, rtl: false }, { row: 2, col: 2, rtl: false },
+      { row: 1, col: 2, rtl: true }, { row: 1, col: 0, rtl: true },
+      { row: 0, col: 0, rtl: false },
     ])
   })
   it('numbers the month from the top-left with weekdays', () => {
@@ -107,8 +114,8 @@ describe('barPieces', () => {
     expect(p[1]).toMatchObject({ hour: 10, x0: 0, x1: 0.75 })
   })
   it('mirrors inside right-to-left rows', () => {
-    const p = barPieces(6 * 60 + 15, 6 * 60 + 45, 6) // hour 6 is the first square of row 1 → rtl? row 1 col 5
-    expect(p[0]).toMatchObject({ row: 1, col: 5 })
+    const p = barPieces(6 * 60 + 15, 6 * 60 + 45, 6) // 6 columns, 4 rows: hour 6 starts the second band, running right to left
+    expect(p[0]).toMatchObject({ row: 2, col: 5, rtl: true })
     expect(p[0].x0).toBeCloseTo(0.25)
     expect(p[0].x1).toBeCloseTo(0.75)
     const q = barPieces(6 * 60, 6 * 60 + 30, 6)
