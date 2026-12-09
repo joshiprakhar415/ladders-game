@@ -1,37 +1,44 @@
-import { useEffect, useState } from 'react'
-import { firebaseConfigured } from './lib/firebase'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider, useAuth } from './auth/AuthContext'
+import { PublicOnly, RequireSignedIn, RequireVerified } from './auth/guards'
+import ForgotPassword from './pages/ForgotPassword'
+import Home from './pages/Home'
+import Login from './pages/Login'
+import SignUp from './pages/SignUp'
+import VerifyEmail from './pages/VerifyEmail'
 
-type Health = { status: string; firebase: string; version: string }
+function NotConfigured() {
+  return (
+    <main className="screen">
+      <div className="card auth-card">
+        <h1>Setup needed</h1>
+        <p className="lead">The Firebase web settings are missing. Add the VITE_FIREBASE_* values (see .env.example) and rebuild.</p>
+      </div>
+    </main>
+  )
+}
+
+function AppRoutes() {
+  const { configured } = useAuth()
+  if (!configured) return <NotConfigured />
+  return (
+    <Routes>
+      <Route path="/" element={<RequireVerified><Home /></RequireVerified>} />
+      <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+      <Route path="/signup" element={<PublicOnly><SignUp /></PublicOnly>} />
+      <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
+      <Route path="/verify" element={<RequireSignedIn><VerifyEmail /></RequireSignedIn>} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
 
 export default function App() {
-  const [health, setHealth] = useState<Health | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then(setHealth)
-      .catch((e: Error) => setError(e.message))
-  }, [])
-
   return (
-    <main className="placeholder">
-      <h1>Snakes, Ladders &amp; Logs</h1>
-      <p className="tagline">Coming soon.</p>
-      <ul className="status">
-        <li>
-          API:{' '}
-          {health ? <strong className="ok">{health.status}</strong> : error ? <strong className="bad">{error}</strong> : '…'}
-        </li>
-        <li>
-          Firebase (server):{' '}
-          <strong className={health?.firebase === 'connected' ? 'ok' : 'bad'}>{health?.firebase ?? '…'}</strong>
-        </li>
-        <li>
-          Firebase (client):{' '}
-          <strong className={firebaseConfigured ? 'ok' : 'bad'}>{firebaseConfigured ? 'configured' : 'not configured'}</strong>
-        </li>
-      </ul>
-    </main>
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
   )
 }
