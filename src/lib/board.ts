@@ -30,6 +30,15 @@ export function monthCells(month: string, cols: number): Cell[] {
   })
 }
 
+/** The month laid out like a wall calendar: weeks run left to right, Sunday first, the 1st under its real weekday. */
+export function calendarCells(month: string): Cell[] {
+  const first = new Date(`${month}-01T00:00:00Z`).getUTCDay()
+  return Array.from({ length: daysInMonth(month) }, (_, i) => {
+    const day = `${month}-${String(i + 1).padStart(2, '0')}`
+    return { n: i + 1, day, weekday: weekdayShort(day), row: Math.floor((first + i) / 7), col: (first + i) % 7, rtl: false }
+  })
+}
+
 export const rowsFor = (count: number, cols: number) => Math.ceil(count / cols)
 
 /** Lanes so that things which share squares sit side by side. Returns a lane per item and the lane count. */

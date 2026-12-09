@@ -7,7 +7,7 @@ import { KIND_COLOR, KIND_ICON, KIND_LABEL } from '../components/kinds'
 import TaskDetail from '../components/TaskDetail'
 import TaskForm from '../components/TaskForm'
 import UndoToasts from '../components/UndoToasts'
-import { addDays, addMonths, dayLabel, minutesIst, monthLabel, nextHourIst, todayIst } from '../lib/ist'
+import { addDays, addMonths, dayLabel, formatIst, minutesIst, monthLabel, nextHourIst, todayIst } from '../lib/ist'
 import { clearTaskCache, scheduleDelete, useMonthTasks } from '../lib/taskStore'
 import { downloadBackup, objectTypes, type ObjectTypeInfo, type Task } from '../lib/tasksApi'
 
@@ -65,6 +65,7 @@ export default function BoardPage() {
   const [form, setForm] = useState<{ start: string; end: string } | null>(null)
   const [selected, setSelected] = useState<Task | null>(null)
   const [fresh, setFresh] = useState<string | null>(null)
+  const [selDay, setSelDay] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [types, setTypes] = useState<ObjectTypeInfo[]>([])
 
@@ -87,6 +88,8 @@ export default function BoardPage() {
         },
       }
 
+  const panelDay = selDay && selDay.startsWith(month) ? selDay : today.startsWith(month) ? today : `${month}-01`
+  const panelTasks = (tasks ?? []).filter((t) => t.days.includes(panelDay))
   const openForm = (init?: { start: string; end: string }) => setForm(init ?? { start: nextHourIst(), end: nextHourIst(new Date(), 1) })
   const list = tasks ?? []
 
@@ -101,19 +104,20 @@ export default function BoardPage() {
   return (
     <main className="board-page">
       <header className="board-head">
+        <p className="eyebrow">{day ? 'Climb from the bottom' : 'Snakes, Ladders & Logs'}</p>
         <div className="board-nav">
-          <button type="button" className="icon-btn" aria-label={day ? 'Previous day' : 'Previous month'} onClick={() => (day ? navigate(`/day/${addDays(day, -1)}`) : go(addMonths(month, -1)))}>‹</button>
           <h1 aria-live="polite">{day ? dayLabel(day) : monthLabel(month)}</h1>
+          <button type="button" className="icon-btn" aria-label={day ? 'Previous day' : 'Previous month'} onClick={() => (day ? navigate(`/day/${addDays(day, -1)}`) : go(addMonths(month, -1)))}>‹</button>
           <button type="button" className="icon-btn" aria-label={day ? 'Next day' : 'Next month'} onClick={() => (day ? navigate(`/day/${addDays(day, 1)}`) : go(addMonths(month, 1)))}>›</button>
         </div>
+        <nav className="tabs" aria-label="Views">
+          <Link className={`tab${day ? '' : ' on'}`} to={month === today.slice(0, 7) ? '/' : `/?m=${month}`} aria-current={day ? undefined : 'page'}>Month</Link>
+          <Link className={`tab${day ? ' on' : ''}`} to={`/day/${day ?? panelDay}`} aria-current={day ? 'page' : undefined}>Day</Link>
+          <Link className="tab" to="/list">List</Link>
+        </nav>
         <div className="board-tools">
-          {day ? (
-            <Link className="btn btn-quiet" to={month === today.slice(0, 7) ? '/' : `/?m=${month}`}>Month</Link>
-          ) : (
-            <button type="button" className="btn btn-quiet" onClick={() => go(today.slice(0, 7))} disabled={month === today.slice(0, 7)}>Today</button>
-          )}
+          {!day && <button type="button" className="btn btn-quiet" onClick={() => { setSelDay(null); go(today.slice(0, 7)) }} disabled={month === today.slice(0, 7)}>Today</button>}
           <button type="button" className={`btn btn-quiet${draw ? ' on' : ''}`} aria-pressed={draw} onClick={() => setDraw(!draw)}>✏️ Draw</button>
-          <button type="button" className="btn" onClick={() => openForm()}>＋ Add</button>
         </div>
       </header>
 
@@ -132,10 +136,30 @@ export default function BoardPage() {
         {day ? (
           <DayBoard day={day} tasks={list} isToday={day === today} nowMinute={now} cols={wide ? 6 : 4} drawMode={draw} onOpenTask={setSelected} onDraw={(r) => { setDraw(false); openForm(r) }} />
         ) : (
-          <MonthBoard month={month} tasks={list} today={today} cols={wide ? 7 : 5} drawMode={draw} freshId={fresh} onOpenDay={(d) => navigate(`/day/${d}`)} onOpenTask={setSelected} onDraw={(r) => { setDraw(false); openForm(r) }} />
+          <MonthBoard month={month} tasks={list} today={today} selectedDay={panelDay} drawMode={draw} freshId={fresh} onOpenDay={setSelDay} onOpenTask={setSelected} onDraw={(r) => { setDraw(false); openForm(r) }} />
         )}
         {loading && !tasks && <p className="board-loading" role="status">Loading…</p>}
       </div>
+
+      {!day && (
+        <section className="day-panel" aria-label={`Tasks on ${dayLabel(panelDay)}`}>
+          <h2>{dayLabel(panelDay).replace(/^(\w+), (\d+ \w+).*$/, '$1 $2')}</h2>
+          {panelTasks.length === 0 ? <p className="hint">Nothing planned.</p> : (
+            <ul>
+              {panelTasks.map((t) => (
+                <li key={t.id}>
+                  <button type="button" className="linklike row-btn" onClick={() => setSelected(t)}>
+                    <span className="dot" style={{ background: KIND_COLOR[t.type] }} aria-hidden="true" />
+                    <strong>{t.name}</strong>
+                    <span>{KIND_LABEL[t.type]} · {formatIst(t.start)} – {formatIst(t.end)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link className="btn" to={`/day/${panelDay}`}>Open this day’s board</Link>
+        </section>
+      )}
 
       <ul className="legend" aria-label="What the objects mean">
         {(types.length ? types : (['log', 'ladder', 'snake', 'tree'] as const).map((t, i) => ({ type: t, label: KIND_LABEL[t], priority: i + 1, rule: '' }))).map((t) => (
@@ -146,8 +170,9 @@ export default function BoardPage() {
         ))}
       </ul>
 
+      <button type="button" className="fab" aria-label="Add a task" onClick={() => openForm()}>＋</button>
+
       <footer className="board-foot">
-        <Link to="/list">List view</Link>
         <button type="button" className="linklike" onClick={() => void backup()}>Download my backup</button>
         <button type="button" className="linklike" onClick={() => void logOut().then(() => { clearTaskCache(); navigate('/login', { replace: true }) })}>Log out</button>
       </footer>

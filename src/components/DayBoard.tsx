@@ -55,7 +55,8 @@ export default function DayBoard({ day, tasks, isToday, nowMinute, cols, drawMod
         const sel = inRange(drag.range, h)
         return (
           <g key={h} data-idx={h}>
-            <rect x={col * CELL + 3} y={row * CELL + 3} width={CELL - 6} height={CELL - 6} rx="12" fill={sel ? '#ffe9a8' : night ? '#e6e1ee' : '#fff8e6'} stroke={sel ? '#c98a2b' : '#2b2d42'} strokeWidth="2" data-idx={h} />
+            <rect x={col * CELL + 3} y={row * CELL + 12} width={CELL - 6} height={CELL - 14} rx="12" fill="#c98a4b" stroke="#2b2d42" strokeWidth="2.5" />
+            <rect x={col * CELL + 3} y={row * CELL + 3} width={CELL - 6} height={CELL - 15} rx="12" fill={sel ? '#ffe9a8' : night ? '#e6e1ee' : '#fff8e6'} stroke={sel ? '#c98a2b' : '#2b2d42'} strokeWidth="2" data-idx={h} />
             <text x={col * CELL + 10} y={row * CELL + 22} className="sq-w" data-idx={h}>
               {hourLabel(h)}
             </text>

@@ -1,5 +1,5 @@
 import { useMemo, type KeyboardEvent } from 'react'
-import { monthCells, monthLayout, rowsFor, dayRangeToInput } from '../lib/board'
+import { calendarCells, monthLayout, rowsFor, dayRangeToInput } from '../lib/board'
 import { formatDay } from '../lib/ist'
 import type { Task } from '../lib/tasksApi'
 import { Arrow, Defs, LadderShape, LogShape, Pawn, SnakeShape, TreeShape, type Pt } from './shapes'
@@ -8,12 +8,15 @@ import { inRange, useDragSelect } from './useDragSelect'
 
 const CELL = 100
 const LANE_GAP = 12
+const COLS = 7
+const HEAD = 34
+const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 interface Props {
   month: string
   tasks: Task[]
   today: string
-  cols: number
+  selectedDay?: string | null
   drawMode: boolean
   freshId?: string | null
   onOpenDay: (day: string) => void
@@ -32,12 +35,12 @@ function describe(t: Task) {
   return `${KIND_LABEL[t.type]}: ${t.name}, ${formatDay(t.days[0])}${t.days.length > 1 ? ` to ${formatDay(t.days[t.days.length - 1])}` : ''}`
 }
 
-/** The month as a zigzag board: day squares numbered from the top-left. */
-export default function MonthBoard({ month, tasks, today, cols, drawMode, freshId, onOpenDay, onOpenTask, onDraw }: Props) {
-  const cells = useMemo(() => monthCells(month, cols), [month, cols])
+/** The month as a real wall calendar (Sunday first), with the objects drawn across the day squares. */
+export default function MonthBoard({ month, tasks, today, selectedDay, drawMode, freshId, onOpenDay, onOpenTask, onDraw }: Props) {
+  const cells = useMemo(() => calendarCells(month), [month])
   const layout = useMemo(() => monthLayout(tasks, month), [tasks, month])
-  const rows = rowsFor(cells.length, cols)
-  const centre = (n: number): Pt => ({ x: cells[n - 1].col * CELL + CELL / 2, y: cells[n - 1].row * CELL + CELL / 2 })
+  const rows = rowsFor(cells[0].col + cells.length, COLS)
+  const centre = (n: number): Pt => ({ x: cells[n - 1].col * CELL + CELL / 2, y: HEAD + cells[n - 1].row * CELL + CELL / 2 })
   const off = (lane: number) => (lane - (layout.laneCount - 1) / 2) * LANE_GAP
 
   const drag = useDragSelect(drawMode, (a, b) => onDraw(dayRangeToInput(month, a, b)))
@@ -46,22 +49,17 @@ export default function MonthBoard({ month, tasks, today, cols, drawMode, freshI
   return (
     <svg
       className={`board-svg${drawMode ? ' drawing' : ''}`}
-      viewBox={`0 0 ${cols * CELL} ${rows * CELL}`}
+      viewBox={`0 0 ${COLS * CELL} ${HEAD + rows * CELL}`}
       role="group"
       aria-label={`Month board for ${month}`}
       {...drag.handlers}
     >
       <Defs />
-      <polyline
-        points={cells.map((c) => `${c.col * CELL + 50},${c.row * CELL + 50}`).join(' ')}
-        fill="none"
-        stroke="#d8c493"
-        strokeWidth="10"
-        strokeDasharray="2 14"
-        strokeLinecap="round"
-      />
+      {WEEK.map((w, i) => (
+        <text key={w} x={i * CELL + CELL / 2} y={HEAD - 10} textAnchor="middle" className={`sq-w head${i === 0 || i === 6 ? ' wk' : ''}`}>{w}</text>
+      ))}
       {cells.map((c) => {
-        const weekend = c.weekday === 'Sat' || c.weekday === 'Sun'
+        const weekend = c.col === 0 || c.col === 6
         const sel = inRange(drag.range, c.n)
         const count = tasks.filter((t) => t.days.includes(c.day)).length
         return (
@@ -75,15 +73,16 @@ export default function MonthBoard({ month, tasks, today, cols, drawMode, freshI
             onClick={() => !drawMode && onOpenDay(c.day)}
             onKeyDown={key(() => onOpenDay(c.day))}
           >
+            <rect x={c.col * CELL + 3} y={HEAD + c.row * CELL + 12} width={CELL - 6} height={CELL - 14} rx="14" fill="#c98a4b" stroke="#2b2d42" strokeWidth="2.5" />
             <rect
               x={c.col * CELL + 3}
-              y={c.row * CELL + 3}
+              y={HEAD + c.row * CELL + 3}
               width={CELL - 6}
-              height={CELL - 6}
+              height={CELL - 15}
               rx="14"
-              fill={sel ? '#ffe9a8' : weekend ? '#f3e3bd' : (c.row + c.col) % 2 ? '#fbf1d6' : '#fff8e6'}
-              stroke={c.day === today ? '#d9a21b' : sel ? '#c98a2b' : '#2b2d42'}
-              strokeWidth={c.day === today ? 5 : 2}
+              fill={sel || c.day === selectedDay ? '#ffe9a8' : weekend ? '#fdebc2' : '#fffaf0'}
+              stroke={c.day === today ? '#d9a21b' : '#2b2d42'}
+              strokeWidth={c.day === today ? 5 : 2.5}
               data-idx={c.n}
             />
           </g>
@@ -118,48 +117,46 @@ export default function MonthBoard({ month, tasks, today, cols, drawMode, freshI
         }),
       )}
 
-      {layout.paths.map((p) => {
-        const pts: Pt[] = []
-        for (let n = p.fromN; n <= p.toN; n++) {
-          const c = centre(n)
-          pts.push({ x: c.x + off(p.lane), y: c.y + off(p.lane) })
-        }
+      {layout.paths.flatMap((p) => {
         const t = p.task
         const Shape = t.type === 'log' ? LogShape : t.type === 'ladder' ? LadderShape : SnakeShape
-        const first = cells[p.fromN - 1]
-        const last = cells[p.toN - 1]
-        // A right-pointing arrow in a left-to-right row, flipped in right-to-left rows.
-        const dirOf = (row: number): 1 | -1 => (row % 2 === 0 ? 1 : -1)
-        return (
-          <g
-            key={t.id}
-            className="obj"
-            role="button"
-            tabIndex={0}
-            aria-label={describe(t)}
-            onClick={() => onOpenTask(t)}
-            onKeyDown={key(() => onOpenTask(t))}
-          >
-            {t.type === 'snake' ? <SnakeShape pts={pts} fresh={t.id === freshId} /> : <Shape pts={pts} />}
-            {p.contBefore && <Arrow x={pts[0].x - 40 * dirOf(first.row)} y={pts[0].y} dir={dirOf(first.row)} color={KIND_COLOR[t.type]} />}
-            {p.contAfter && <Arrow x={pts[pts.length - 1].x + 26 * dirOf(last.row)} y={pts[pts.length - 1].y} dir={dirOf(last.row)} color={KIND_COLOR[t.type]} />}
-            <polyline points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke="transparent" strokeWidth="46" strokeLinecap="round" strokeLinejoin="round" />
-            {pts.length === 1 && <circle cx={pts[0].x} cy={pts[0].y} r="30" fill="transparent" />}
-          </g>
-        )
+        // A real calendar wraps at the end of each week, so a long object is drawn as one piece per week.
+        const rowsHit = [...new Set(cells.slice(p.fromN - 1, p.toN).map((c) => c.row))]
+        return rowsHit.map((r, k) => {
+          const inRow = cells.slice(p.fromN - 1, p.toN).filter((c) => c.row === r)
+          const pts: Pt[] = inRow.map((c) => ({ x: centre(c.n).x + off(p.lane), y: centre(c.n).y + off(p.lane) }))
+          const before = k > 0 || p.contBefore
+          const after = k < rowsHit.length - 1 || p.contAfter
+          return (
+            <g
+              key={`${t.id}-${r}`}
+              className="obj"
+              role="button"
+              tabIndex={0}
+              aria-label={describe(t)}
+              onClick={() => onOpenTask(t)}
+              onKeyDown={key(() => onOpenTask(t))}
+            >
+              {t.type === 'snake' ? <SnakeShape pts={pts} fresh={t.id === freshId} /> : <Shape pts={pts} />}
+              {before && <Arrow x={pts[0].x - 40} y={pts[0].y} dir={1} color={KIND_COLOR[t.type]} />}
+              {after && <Arrow x={pts[pts.length - 1].x + 26} y={pts[pts.length - 1].y} dir={1} color={KIND_COLOR[t.type]} />}
+              <polyline points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke="transparent" strokeWidth="46" strokeLinecap="round" strokeLinejoin="round" />
+              {pts.length === 1 && <circle cx={pts[0].x} cy={pts[0].y} r="30" fill="transparent" />}
+            </g>
+          )
+        })
       })}
 
       {/* Numbers sit on top so objects never hide which day a square is. */}
       <g aria-hidden="true" pointerEvents="none">
         {cells.map((c) => (
           <g key={c.n}>
-            <text x={c.col * CELL + 12} y={c.row * CELL + 30} className="sq-n">{c.n}</text>
-            <text x={c.col * CELL + CELL - 10} y={c.row * CELL + 24} textAnchor="end" className="sq-w">{c.weekday}</text>
+            <text x={c.col * CELL + 12} y={HEAD + c.row * CELL + 30} className="sq-n">{c.n}</text>
           </g>
         ))}
       </g>
 
-      {todayCell && <Pawn key={month} cx={todayCell.col * CELL + 24} cy={todayCell.row * CELL + CELL - 30} scale={0.62} />}
+      {todayCell && <Pawn key={month} cx={todayCell.col * CELL + 24} cy={HEAD + todayCell.row * CELL + CELL - 38} scale={0.62} />}
     </svg>
   )
 }

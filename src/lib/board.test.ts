@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assignLanes, barPieces, densify, tangentAt, wavy, dayLayout, dayRangeToInput, hourRangeToInput, monthCells, monthLayout, zigzag } from './board'
+import { calendarCells, assignLanes, barPieces, densify, tangentAt, wavy, dayLayout, dayRangeToInput, hourRangeToInput, monthCells, monthLayout, zigzag } from './board'
 import type { Task } from './tasksApi'
 
 function task(over: Partial<Task> & Pick<Task, 'start' | 'end' | 'days' | 'type'>): Task {
@@ -166,5 +166,18 @@ describe('curve helpers', () => {
     const swing = Math.max(...w.map((p) => Math.abs(p.y)))
     expect(swing).toBeGreaterThan(6)
     expect(swing).toBeLessThanOrEqual(8.01)
+  })
+})
+
+describe('calendarCells', () => {
+  it('puts the 1st under its real weekday (Sunday first)', () => {
+    const c = calendarCells('2026-12') // 1 Dec 2026 is a Tuesday
+    expect(c[0]).toMatchObject({ n: 1, row: 0, col: 2 })
+    expect(c[4]).toMatchObject({ n: 5, row: 0, col: 6 })
+    expect(c[5]).toMatchObject({ n: 6, row: 1, col: 0 })
+    expect(c[30]).toMatchObject({ n: 31, row: 4, col: 4 })
+  })
+  it('handles a month that starts on Sunday', () => {
+    expect(calendarCells('2026-02')[0]).toMatchObject({ row: 0, col: 0 }) // 1 Feb 2026 is a Sunday
   })
 })
