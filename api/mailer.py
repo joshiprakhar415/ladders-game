@@ -1,20 +1,32 @@
-"""Sends the verification and password-reset emails through Brevo or Resend.
+"""Sends the verification and password-reset emails through SMTP (Gmail by default), Brevo or Resend.
 
 Firebase Auth can create the secure links but has no SMTP setting of its own, so the API asks Firebase for the
 link and sends the email itself. Configure with environment variables:
 
-  MAIL_PROVIDER   "brevo" or "resend"
-  MAIL_API_KEY    the provider's API key (secret)
-  MAIL_FROM       sender address, must be verified at the provider
+  MAIL_PROVIDER   "smtp", "brevo" or "resend"
+  MAIL_FROM       sender address (for Gmail SMTP: the same Gmail address you log in with)
   MAIL_FROM_NAME  optional display name
+
+For "brevo" / "resend":
+  MAIL_API_KEY    the provider's API key (secret)
+
+For "smtp":
+  SMTP_PASSWORD   the password (for Gmail: an App Password, secret)
+  SMTP_HOST       default smtp.gmail.com
+  SMTP_PORT       default 465 (SSL); any other port uses STARTTLS
+  SMTP_USER       default MAIL_FROM
 """
 
 import html
 import json
 import logging
 import os
+import smtplib
+import ssl
 import urllib.error
 import urllib.request
+from email.message import EmailMessage
+from email.utils import formataddr
 
 log = logging.getLogger("api.mailer")
 
@@ -30,8 +42,50 @@ class MailError(Exception):
     pass
 
 
+def _secret() -> str:
+    """The credential for the chosen provider: the SMTP password, or the API key."""
+    if os.environ.get("MAIL_PROVIDER", "").lower() == "smtp":
+        return os.environ.get("SMTP_PASSWORD", "")
+    return os.environ.get("MAIL_API_KEY", "")
+
+
 def is_configured() -> bool:
-    return bool(os.environ.get("MAIL_PROVIDER") and os.environ.get("MAIL_API_KEY") and os.environ.get("MAIL_FROM"))
+    return bool(os.environ.get("MAIL_PROVIDER") and _secret() and os.environ.get("MAIL_FROM"))
+
+
+def _smtp_send(password: str, sender: str, name: str, to: str, subject: str, html_body: str, text_body: str) -> None:
+    host = os.environ.get("SMTP_HOST") or "smtp.gmail.com"
+    try:
+        port = int(os.environ.get("SMTP_PORT") or 465)
+    except ValueError:
+        raise MailError("SMTP_PORT is not a number") from None
+    user = os.environ.get("SMTP_USER") or sender
+
+    msg = EmailMessage()
+    msg["From"] = formataddr((name, sender))
+    msg["To"] = to
+    msg["Subject"] = subject
+    msg.set_content(text_body)
+    msg.add_alternative(html_body, subtype="html")
+
+    context = ssl.create_default_context()
+    try:
+        if port == 465:
+            server = smtplib.SMTP_SSL(host, port, timeout=TIMEOUT_SECONDS, context=context)
+        else:
+            server = smtplib.SMTP(host, port, timeout=TIMEOUT_SECONDS)
+        with server:
+            if port != 465:
+                server.starttls(context=context)
+            server.login(user, password)
+            server.send_message(msg)
+    except smtplib.SMTPAuthenticationError:
+        log.error("SMTP login was refused (for Gmail use an App Password, not your normal password)")
+        raise MailError("smtp login refused") from None
+    except (smtplib.SMTPException, OSError) as e:
+        # Log the error type only: the message must never be dumped, it can hold the secret link.
+        log.error("SMTP send failed: %s", type(e).__name__)
+        raise MailError("could not send through SMTP") from None
 
 
 def _post(url: str, headers: dict[str, str], body: dict) -> None:
@@ -55,13 +109,15 @@ def _post(url: str, headers: dict[str, str], body: dict) -> None:
 
 def send_email(to: str, subject: str, html_body: str, text_body: str) -> None:
     provider = os.environ.get("MAIL_PROVIDER", "").lower()
-    key = os.environ.get("MAIL_API_KEY", "")
+    key = _secret()
     sender = os.environ.get("MAIL_FROM", "")
     name = os.environ.get("MAIL_FROM_NAME", APP_NAME)
     if not (provider and key and sender):
         raise MailNotConfigured()
 
-    if provider == "brevo":
+    if provider == "smtp":
+        _smtp_send(key, sender, name, to, subject, html_body, text_body)
+    elif provider == "brevo":
         _post(
             "https://api.brevo.com/v3/smtp/email",
             {"api-key": key},

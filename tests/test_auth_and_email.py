@@ -16,7 +16,7 @@ HEADERS = {"Authorization": "Bearer fake-token"}
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     ratelimit.reset()
-    for name in ("MAIL_PROVIDER", "MAIL_API_KEY", "MAIL_FROM", "MAIL_FROM_NAME"):
+    for name in ("MAIL_PROVIDER", "MAIL_API_KEY", "MAIL_FROM", "MAIL_FROM_NAME", "SMTP_PASSWORD", "SMTP_HOST", "SMTP_PORT", "SMTP_USER"):
         monkeypatch.delenv(name, raising=False)
     yield
     ratelimit.reset()
@@ -229,3 +229,84 @@ def test_rate_limiter_window():
     assert not ratelimit.allow("k", 2, 60, now=2)
     assert ratelimit.allow("k", 2, 60, now=61)  # first hit has aged out
     assert ratelimit.allow("other", 2, 60, now=2)
+
+
+# ---------------------------------------------------------------- smtp
+class FakeSMTP:
+    instances: list = []
+
+    def __init__(self, host, port, timeout=None, context=None):
+        self.host, self.port, self.started_tls, self.login_args, self.sent = host, port, False, None, []
+        FakeSMTP.instances.append(self)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def starttls(self, context=None):
+        self.started_tls = True
+
+    def login(self, user, password):
+        self.login_args = (user, password)
+
+    def send_message(self, msg):
+        self.sent.append(msg)
+
+
+def smtp_env(monkeypatch):
+    FakeSMTP.instances = []
+    monkeypatch.setenv("MAIL_PROVIDER", "smtp")
+    monkeypatch.setenv("SMTP_PASSWORD", "app-pass")
+    monkeypatch.setenv("MAIL_FROM", "me@gmail.com")
+    monkeypatch.setattr(mailer.smtplib, "SMTP_SSL", FakeSMTP)
+    monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
+
+
+def test_smtp_needs_a_password_to_count_as_configured(monkeypatch):
+    monkeypatch.setenv("MAIL_PROVIDER", "smtp")
+    monkeypatch.setenv("MAIL_FROM", "me@gmail.com")
+    assert not mailer.is_configured()
+    monkeypatch.setenv("SMTP_PASSWORD", "x")
+    assert mailer.is_configured()
+
+
+def test_smtp_uses_gmail_defaults(monkeypatch):
+    smtp_env(monkeypatch)
+    mailer.send_verification_email("x@example.com", "https://l.test/?a=1&b=2")
+    s = FakeSMTP.instances[0]
+    assert (s.host, s.port, s.started_tls) == ("smtp.gmail.com", 465, False)
+    assert s.login_args == ("me@gmail.com", "app-pass")
+    msg = s.sent[0]
+    assert msg["To"] == "x@example.com" and "me@gmail.com" in msg["From"]
+    assert "https://l.test/?a=1&b=2" in msg.get_body(("plain",)).get_content()
+    assert "<a href=" in msg.get_body(("html",)).get_content()
+
+
+def test_smtp_other_port_uses_starttls(monkeypatch):
+    smtp_env(monkeypatch)
+    monkeypatch.setenv("SMTP_PORT", "587")
+    monkeypatch.setenv("SMTP_HOST", "smtp.example.com")
+    monkeypatch.setenv("SMTP_USER", "login-name")
+    mailer.send_email("x@example.com", "s", "<p>h</p>", "t")
+    s = FakeSMTP.instances[0]
+    assert (s.host, s.port, s.started_tls, s.login_args[0]) == ("smtp.example.com", 587, True, "login-name")
+
+
+def test_smtp_failure_becomes_mail_error(monkeypatch):
+    smtp_env(monkeypatch)
+
+    def refuse(self, user, password):
+        raise mailer.smtplib.SMTPAuthenticationError(535, b"bad")
+
+    monkeypatch.setattr(FakeSMTP, "login", refuse)
+    with pytest.raises(mailer.MailError):
+        mailer.send_email("x@example.com", "s", "<p>h</p>", "t")
+
+
+def test_smtp_bad_port_is_a_mail_error(monkeypatch):
+    smtp_env(monkeypatch)
+    monkeypatch.setenv("SMTP_PORT", "abc")
+    with pytest.raises(mailer.MailError):
+        mailer.send_email("x@example.com", "s", "<p>h</p>", "t")
