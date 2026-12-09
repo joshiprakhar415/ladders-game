@@ -218,10 +218,10 @@ def test_export_with_no_tasks(env):
 def test_classify_without_saving(env):
     r = env.client.get(
         "/api/tasks/classify", headers=HEADERS,
-        params={"start": "2026-12-01T00:00:00+05:30", "end": "2026-12-09T00:00:00+05:30"},
+        params={"start": "2026-12-01T00:00:00+05:30", "end": "2026-12-03T00:00:00+05:30"},
     )
     assert r.status_code == 200
-    assert r.json()["type"] == "snake" and r.json()["dayCount"] == 8
+    assert r.json()["type"] == "snake" and r.json()["dayCount"] == 2
     assert env.store.all("alice") == []
 
 
@@ -233,9 +233,7 @@ def test_classify_rejects_bad_ranges(env):
 def test_object_types_table(env):
     r = env.client.get("/api/object-types", headers=HEADERS).json()
     assert r["timezone"] == "Asia/Kolkata"
-    assert [(t["type"], t["minDays"], t["maxDays"]) for t in r["types"]] == [
-        ("tree", 1, 1), ("ladder", 2, 3), ("log", 4, 7), ("snake", 8, None),
-    ]
+    assert [(t["priority"], t["type"]) for t in r["types"]] == [(1, "log"), (2, "ladder"), (3, "snake"), (4, "tree")]
 
 
 # ---------------------------------------------------------------- security
@@ -266,3 +264,28 @@ def test_database_down_is_a_clean_503(monkeypatch):
     r = TestClient(index.app).get("/api/tasks?month=2026-12", headers=HEADERS)
     assert r.status_code == 503 and r.json()["detail"]["code"] == "database_unavailable"
 
+
+
+# ---------------------------------------------------------------- hardening
+def test_export_is_rate_limited(env):
+    codes = [env.client.get("/api/export", headers=HEADERS).status_code for _ in range(8)]
+    assert codes[:6] == [200] * 6 and codes[6:] == [429, 429]
+
+
+def test_limits_are_per_user(env):
+    for _ in range(7):
+        env.client.get("/api/export", headers=HEADERS)
+    env.who["claims"] = BOB
+    assert env.client.get("/api/export", headers=HEADERS).status_code == 200
+
+
+def test_client_errors_are_logged_and_limited(env, caplog):
+    body = {"message": "boom", "where": "/day/2026-12-08", "stack": "a\nb"}
+    assert env.client.post("/api/client-errors", headers=HEADERS, json=body).status_code == 202
+    assert "boom" in caplog.text and "alice@example.com" not in caplog.text
+    codes = [env.client.post("/api/client-errors", headers=HEADERS, json=body).status_code for _ in range(10)]
+    assert codes[-1] == 429
+
+
+def test_client_errors_need_a_login(env):
+    assert env.client.post("/api/client-errors", json={"message": "x"}).status_code == 401

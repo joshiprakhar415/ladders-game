@@ -24,8 +24,8 @@ export interface Classification {
 export interface ObjectTypeInfo {
   type: ObjectKind
   label: string
-  minDays: number
-  maxDays: number | null
+  priority: number
+  rule: string
 }
 
 export type CreateResult =

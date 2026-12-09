@@ -79,13 +79,32 @@ Tasks live in Firestore at `users/{uid}/tasks/{id}` as `{ name, start, end, mont
 | `GET /api/tasks/classify?start&end` | Preview the object type without saving. |
 | `GET /api/object-types` | The rule table. |
 
-Object type is decided by the IST calendar days a task touches; the end time is exclusive (ending exactly at midnight does not touch the next day):
+Object type is decided by the IST calendar days a task touches. A task ending exactly at midnight does not touch the next day. Rules are checked in this order:
 
-| Days | Object |
-| --- | --- |
-| 1 | tree |
-| 2–3 | ladder |
-| 4–7 | log |
-| 8+ | snake |
+| Priority | Object | Rule |
+| --- | --- | --- |
+| 1 | 🪵 Log | Touches 4 or more days |
+| 2 | 🪜 Ladder | 2–3 days and crosses into the next month |
+| 3 | 🐍 Snake | 2–3 days, within one month |
+| 4 | 🌳 Tree | Starts and ends on the same day |
 
 Run the rule tests with `npm run test:api`.
+
+## Phase 4 – The board
+
+`/` is the month board (zigzag from the top-left, weekday on each square, token on today, swipe or arrows to change month). Tap a square for the day board (24 hour squares; bars are exactly as long as the task, a "now" marker shows the current hour). Tap any object for details and Delete (the delete call is sent only after a 5-second Undo window). `＋ Add` opens the form; `✏️ Draw` lets you drag across days or hours to start a task. `/list` is the plain list from Phase 3.
+
+## Phase 5 – Polish, hardening and launch
+
+- **Look:** tilted 2.5D board (the `3D` button turns it off), shaded objects, token hop and snake slither animations (off when the device asks for reduced motion).
+- **Free-tier guards:** a month is fetched once and cached in the browser for 5 minutes; per-user API limits (60 writes/min, 240 reads/min, 6 exports/min); the Firestore security rules still deny all direct access.
+- **Errors:** friendly offline and failed-load messages with retry; browser crashes are reported to `POST /api/client-errors` and appear in the Vercel logs.
+- **Accessibility:** every square and object is a keyboard-focusable button with a label; shapes differ as well as colours; tap targets are at least 44px.
+- **Developer preview:** `npm run dev`, then open `/demo` for a login-free preview with sample tasks (not included in the deployed build).
+
+### Launch checklist (things only you can do)
+
+1. **Mail that doesn't go to spam.** Gmail SMTP works, but mail sent from a personal Gmail address to other people can be filtered. For a real launch, send from your own domain through Brevo or Resend and add the SPF and DKIM records they show you to your domain's DNS. Then change `MAIL_FROM`.
+2. **Custom domain (optional).** Vercel → Settings → Domains → add the domain, then in Firebase → Authentication → Settings → Authorized domains add it too, and set `APP_URL` to it.
+3. **Watch usage.** Firebase console → Usage, and Vercel → Usage. The free tiers are generous for one person.
+4. **Test on real devices:** Chrome, Safari on iPhone, and an Android phone.

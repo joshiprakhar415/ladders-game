@@ -35,7 +35,7 @@ def test_the_day_is_decided_in_ist_not_utc():
 # ---------------------------------------------------------------- midnight
 def test_task_crossing_midnight_touches_two_days():
     assert days(ist(2026, 12, 8, 23, 0), ist(2026, 12, 9, 1, 0)) == ["2026-12-08", "2026-12-09"]
-    assert r.classify(ist(2026, 12, 8, 23, 0), ist(2026, 12, 9, 1, 0))["type"] == "ladder"
+    assert r.classify(ist(2026, 12, 8, 23, 0), ist(2026, 12, 9, 1, 0))["type"] == "snake"
 
 
 def test_ending_exactly_at_midnight_does_not_touch_the_next_day():
@@ -59,34 +59,41 @@ def test_24_hours_starting_mid_day_is_two_days():
     assert days(ist(2026, 12, 9, 9, 0), ist(2026, 12, 10, 9, 0)) == ["2026-12-09", "2026-12-10"]
 
 
-# ---------------------------------------------------------------- exactly 4 days (and the other boundaries)
+# ---------------------------------------------------------------- object rules
 @pytest.mark.parametrize(
     "start, end, count, kind",
     [
         (ist(2026, 12, 1, 9), ist(2026, 12, 1, 17), 1, "tree"),
-        (ist(2026, 12, 1, 0), ist(2026, 12, 2, 0), 1, "tree"),
-        (ist(2026, 12, 1, 0), ist(2026, 12, 3, 0), 2, "ladder"),
-        (ist(2026, 12, 1, 0), ist(2026, 12, 4, 0), 3, "ladder"),  # exactly 3 days
+        (ist(2026, 12, 1, 0), ist(2026, 12, 2, 0), 1, "tree"),  # a full day is still one day
+        (ist(2026, 12, 1, 0), ist(2026, 12, 3, 0), 2, "snake"),  # 2 days, one month
+        (ist(2026, 12, 1, 0), ist(2026, 12, 4, 0), 3, "snake"),  # exactly 3 days, one month
         (ist(2026, 12, 1, 0), ist(2026, 12, 5, 0), 4, "log"),  # exactly 4 days: first log
         (ist(2026, 12, 1, 9), ist(2026, 12, 5, 9), 5, "log"),  # exactly 96 hours, but it touches 5 calendar days
-        (ist(2026, 12, 1, 0), ist(2026, 12, 8, 0), 7, "log"),  # exactly 7 days: last log
-        (ist(2026, 12, 1, 0), ist(2026, 12, 9, 0), 8, "snake"),  # exactly 8 days: first snake
+        (ist(2026, 12, 1, 0), ist(2026, 12, 8, 0), 7, "log"),
+        (ist(2026, 12, 1, 0), ist(2026, 12, 9, 0), 8, "log"),  # no upper limit: long tasks are still logs
         (ist(2026, 12, 1, 0), ist(2026, 12, 4, 0, 1), 4, "log"),  # 3 days and 1 minute tips into a 4th day
+        (ist(2026, 12, 30, 12), ist(2027, 1, 1, 12), 3, "ladder"),  # 3 days, crosses Dec -> Jan
+        (ist(2026, 12, 31, 23), ist(2027, 1, 1, 1), 2, "ladder"),  # 2 days, crosses the month end
+        (ist(2026, 11, 30, 12), ist(2026, 12, 1, 12), 2, "ladder"),
+        (ist(2026, 12, 30, 12), ist(2026, 12, 31, 12), 2, "snake"),  # ends on the last day: still one month
+        (ist(2026, 12, 31, 20), ist(2027, 1, 1, 0), 1, "tree"),  # ends at midnight: never enters January
+        (ist(2026, 12, 29, 0), ist(2027, 1, 2, 0), 4, "log"),  # 4+ days wins over crossing months
     ],
 )
-def test_object_type_boundaries(start, end, count, kind):
+def test_object_type_rules(start, end, count, kind):
     result = r.classify(start, end)
     assert result["dayCount"] == count
     assert result["type"] == kind
 
 
-def test_object_type_table_has_no_gaps_or_overlaps():
-    covered = []
-    for n in range(1, 400):
-        matches = [t.type for t in r.OBJECT_TYPES if n >= t.min_days and (t.max_days is None or n <= t.max_days)]
-        assert len(matches) == 1, n
-        covered.append(r.object_type(n))
-    assert covered[0] == "tree" and covered[-1] == "snake"
+def test_rules_are_listed_in_priority_order():
+    assert [(t.priority, t.type) for t in r.OBJECT_TYPES] == [(1, "log"), (2, "ladder"), (3, "snake"), (4, "tree")]
+
+
+def test_every_day_and_month_count_gets_exactly_one_object():
+    for days in range(1, 400):
+        for months in range(1, 14):
+            assert r.object_type(days, months) in {"tree", "snake", "ladder", "log"}
 
 
 def test_zero_days_is_not_a_task():

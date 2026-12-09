@@ -1,0 +1,52 @@
+// Developer preview with fake tasks and no login. It only exists in `npm run dev`, never in the deployed build.
+import { useState } from 'react'
+import DayBoard from '../components/DayBoard'
+import MonthBoard from '../components/MonthBoard'
+import { addDays } from '../lib/ist'
+import type { ObjectKind, Task } from '../lib/tasksApi'
+
+const ist = (d: string, hm: string) => new Date(`${d}T${hm}:00+05:30`).toISOString()
+function mk(id: string, name: string, type: ObjectKind, start: string, end: string, days: string[]): Task {
+  return { id, name, type, start, end, days, dayCount: days.length, months: [...new Set(days.map((d) => d.slice(0, 7)))] }
+}
+const span = (a: string, n: number) => Array.from({ length: n }, (_, i) => addDays(a, i))
+
+const SAMPLE: Task[] = [
+  mk('1', 'Dentist', 'tree', ist('2026-12-02', '09:15'), ist('2026-12-02', '10:45'), ['2026-12-02']),
+  mk('2', 'Gym', 'tree', ist('2026-12-02', '18:00'), ist('2026-12-02', '19:00'), ['2026-12-02']),
+  mk('3', 'Sprint', 'log', ist('2026-12-04', '09:00'), ist('2026-12-08', '18:00'), span('2026-12-04', 5)),
+  mk('4', 'Trip', 'snake', ist('2026-12-06', '09:00'), ist('2026-12-08', '09:00'), span('2026-12-06', 3)),
+  mk('5', 'Launch', 'ladder', ist('2026-12-30', '12:00'), ist('2027-01-01', '12:00'), span('2026-12-30', 3)),
+  mk('6', 'Standup', 'tree', ist('2026-12-09', '10:00'), ist('2026-12-09', '10:30'), ['2026-12-09']),
+  mk('7', 'Review', 'tree', ist('2026-12-09', '10:00'), ist('2026-12-09', '12:30'), ['2026-12-09']),
+  mk('8', 'Visit family', 'snake', ist('2026-12-14', '08:00'), ist('2026-12-16', '20:00'), span('2026-12-14', 3)),
+  mk('9', 'Plant', 'tree', ist('2026-12-20', '08:00'), ist('2026-12-20', '09:00'), ['2026-12-20']),
+  mk('10', 'Meeting', 'tree', ist('2026-12-20', '08:00'), ist('2026-12-20', '09:00'), ['2026-12-20']),
+  mk('11', 'Call', 'tree', ist('2026-12-20', '08:00'), ist('2026-12-20', '09:00'), ['2026-12-20']),
+  mk('12', 'Email', 'tree', ist('2026-12-20', '08:00'), ist('2026-12-20', '09:00'), ['2026-12-20']),
+]
+
+export default function Demo() {
+  const [wide] = useState(() => matchMedia('(min-width: 640px)').matches)
+  const [tilt, setTilt] = useState(true)
+  const [view, setView] = useState<'month' | 'day' | 'jan'>('month')
+  const day = '2026-12-09'
+  return (
+    <main className="board-page">
+      <header className="board-head">
+        <h1>Demo (dev only)</h1>
+        <div className="board-tools">
+          {(['month', 'day', 'jan'] as const).map((v) => (
+            <button key={v} type="button" className={`btn btn-quiet${view === v ? ' on' : ''}`} onClick={() => setView(v)}>{v}</button>
+          ))}
+          <button type="button" className={`btn btn-quiet${tilt ? ' on' : ''}`} onClick={() => setTilt(!tilt)}>3D</button>
+        </div>
+      </header>
+      <div className={`board-wrap${tilt ? ' tilt' : ''}`}>
+        {view === 'month' && <MonthBoard month="2026-12" tasks={SAMPLE} today="2026-12-09" cols={wide ? 7 : 5} drawMode={false} freshId="4" onOpenDay={() => {}} onOpenTask={() => {}} onDraw={() => {}} />}
+        {view === 'jan' && <MonthBoard month="2027-01" tasks={SAMPLE} today="2026-12-09" cols={wide ? 7 : 5} drawMode={false} onOpenDay={() => {}} onOpenTask={() => {}} onDraw={() => {}} />}
+        {view === 'day' && <DayBoard day={day} tasks={SAMPLE} isToday nowMinute={11 * 60 + 40} cols={wide ? 6 : 4} drawMode={false} onOpenTask={() => {}} onDraw={() => {}} />}
+      </div>
+    </main>
+  )
+}

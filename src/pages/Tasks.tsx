@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { Notice } from '../components/AuthLayout'
 import { ApiError } from '../lib/api'
+import { clearTaskCache } from '../lib/taskStore'
 import { currentMonthIst, formatDay, formatIst, istInputToIso, nextHourIst } from '../lib/ist'
 import {
   classify,
@@ -236,18 +237,16 @@ export default function Tasks() {
 
         {types.length > 0 && (
           <p className="hint">
-            Rules:{' '}
-            {types
-              .map((t) => `${ICON[t.type]} ${t.label} = ${t.maxDays === null ? `${t.minDays}+` : t.minDays === t.maxDays ? t.minDays : `${t.minDays}–${t.maxDays}`} day${t.maxDays === 1 ? '' : 's'}`)
-              .join(' · ')}
+            Rules, in order: {types.map((t) => `${ICON[t.type]} ${t.label}: ${t.rule.toLowerCase()}`).join(' · ')}
           </p>
         )}
 
         <div className="actions">
+          <Link className="btn btn-quiet" to="/">Back to the board</Link>
           <button type="button" className="btn btn-quiet" onClick={() => void backup()}>
             Download my backup
           </button>
-          <button type="button" className="btn btn-quiet" onClick={() => void logOut().then(() => navigate('/login', { replace: true }))}>
+          <button type="button" className="btn btn-quiet" onClick={() => void logOut().then(() => { clearTaskCache(); navigate('/login', { replace: true }) })}>
             Log out
           </button>
         </div>

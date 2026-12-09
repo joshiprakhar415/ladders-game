@@ -30,27 +30,29 @@ class TaskRuleError(ValueError):
 class ObjectType:
     type: str
     label: str
-    min_days: int
-    max_days: int | None  # None = no upper limit
+    priority: int  # 1 is checked first
+    rule: str  # plain-language rule, shown in the app
 
 
 # The one place that decides what a task looks like on the board. The frontend reads this through the API.
+# "Days" = calendar days the task touches in IST. Rules are checked in priority order.
 OBJECT_TYPES: tuple[ObjectType, ...] = (
-    ObjectType("tree", "Tree", 1, 1),
-    ObjectType("ladder", "Ladder", 2, 3),
-    ObjectType("log", "Log", 4, 7),
-    ObjectType("snake", "Snake", 8, None),
+    ObjectType("log", "Log", 1, "Touches 4 or more days"),
+    ObjectType("ladder", "Ladder", 2, "2–3 days and crosses into the next month"),
+    ObjectType("snake", "Snake", 3, "2–3 days, within one month"),
+    ObjectType("tree", "Tree", 4, "Starts and ends on the same day"),
 )
 
 
-def object_type(day_count: int) -> str:
-    """Object type for a task that touches `day_count` calendar days (IST)."""
-    if day_count < 1:
+def object_type(day_count: int, month_count: int = 1) -> str:
+    """Object type for a task that touches `day_count` calendar days (IST) across `month_count` months."""
+    if day_count < 1 or month_count < 1:
         raise ValueError("a task touches at least one day")
-    for t in OBJECT_TYPES:
-        if day_count >= t.min_days and (t.max_days is None or day_count <= t.max_days):
-            return t.type
-    raise AssertionError("unreachable: OBJECT_TYPES covers every day count")
+    if day_count >= 4:
+        return "log"
+    if day_count == 1:
+        return "tree"
+    return "ladder" if month_count > 1 else "snake"
 
 
 def to_utc_minute(value: datetime) -> datetime:
@@ -94,11 +96,12 @@ def months_touched(start: datetime, end: datetime) -> list[str]:
 
 def classify(start: datetime, end: datetime) -> dict[str, object]:
     days = days_touched(start, end)
+    months = months_touched(start, end)
     return {
-        "type": object_type(len(days)),
+        "type": object_type(len(days), len(months)),
         "dayCount": len(days),
         "days": [d.isoformat() for d in days],
-        "months": months_touched(start, end),
+        "months": months,
     }
 
 

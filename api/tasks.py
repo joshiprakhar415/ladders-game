@@ -6,11 +6,22 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import AwareDatetime, BaseModel
 
+from api import ratelimit
 from api import tasks_logic as rules
 from api.auth import AuthUser, current_user, fail
 from api.store import StoreUnavailable, Task, TaskStore, get_store
 
 router = APIRouter(prefix="/api", tags=["tasks"])
+
+
+def throttle(bucket: str, limit: int, window_seconds: int = 60):
+    """A per-user speed limit. Keeps a runaway page or script from burning the free database quota."""
+
+    def check(user: AuthUser = Depends(current_user)) -> None:
+        if not ratelimit.allow(f"{bucket}:{user.uid}", limit, window_seconds):
+            raise fail(429, "too_many_requests", "You're doing that too fast. Please wait a moment.")
+
+    return check
 
 
 def store_dep() -> TaskStore:
@@ -53,7 +64,7 @@ class TaskIn(BaseModel):
     confirm: bool = False
 
 
-@router.post("/tasks", status_code=200)
+@router.post("/tasks", status_code=200, dependencies=[Depends(throttle("task-write", 60))])
 def create_task(
     body: TaskIn,
     response: Response,
@@ -80,7 +91,7 @@ def create_task(
     return {"saved": True, "task": task_view({**data, "id": task_id}), "overlaps": [task_view(t) for t in clashes]}
 
 
-@router.get("/tasks")
+@router.get("/tasks", dependencies=[Depends(throttle("task-read", 240))])
 def list_tasks(
     month: str | None = Query(None, description="YYYY-MM"),
     day: str | None = Query(None, description="YYYY-MM-DD"),
@@ -106,7 +117,7 @@ def list_tasks(
     return {"month" if month is not None else "day": key, "tasks": [task_view(t) for t in by_start(tasks)]}
 
 
-@router.delete("/tasks/{task_id}")
+@router.delete("/tasks/{task_id}", dependencies=[Depends(throttle("task-write", 60))])
 def delete_task(task_id: str, user: AuthUser = Depends(current_user), store: TaskStore = Depends(store_dep)) -> dict[str, str]:
     if "/" in task_id or not task_id.strip():
         raise HTTPException(status_code=404, detail={"code": "not_found", "message": "No such task."})
@@ -115,7 +126,7 @@ def delete_task(task_id: str, user: AuthUser = Depends(current_user), store: Tas
     return {"status": "deleted"}
 
 
-@router.get("/export")
+@router.get("/export", dependencies=[Depends(throttle("export", 6))])
 def export_tasks(user: AuthUser = Depends(current_user), store: TaskStore = Depends(store_dep)) -> Response:
     """Your own backup: every task you have, as a JSON file."""
     import json
@@ -132,7 +143,7 @@ def export_tasks(user: AuthUser = Depends(current_user), store: TaskStore = Depe
     )
 
 
-@router.get("/tasks/classify")
+@router.get("/tasks/classify", dependencies=[Depends(throttle("classify", 240))])
 def classify_task(
     start: AwareDatetime,
     end: AwareDatetime,
@@ -148,8 +159,8 @@ def classify_task(
 
 @router.get("/object-types")
 def list_object_types(_user: AuthUser = Depends(current_user)) -> dict[str, Any]:
-    """The rule table: which number of days gives which object."""
+    """The rule table, in the order the rules are checked."""
     return {
         "timezone": "Asia/Kolkata",
-        "types": [{"type": t.type, "label": t.label, "minDays": t.min_days, "maxDays": t.max_days} for t in rules.OBJECT_TYPES],
+        "types": [{"type": t.type, "label": t.label, "priority": t.priority, "rule": t.rule} for t in rules.OBJECT_TYPES],
     }

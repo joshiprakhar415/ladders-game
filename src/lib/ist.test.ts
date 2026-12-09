@@ -50,3 +50,42 @@ describe('nextHourIst', () => {
     expect(nextHourIst(new Date('2026-12-08T18:40:00Z'))).toBe('2026-12-09T01:00') // 00:10 IST on the 9th → 01:00
   })
 })
+
+import { addDays, addMonths, daysInMonth, dayLabel, hourLabel, istDayMinute, minutesIst, monthLabel, todayIst, toLocalInput, weekdayShort } from './ist'
+
+describe('calendar helpers', () => {
+  it('todayIst and minutesIst use IST', () => {
+    const t = new Date('2026-12-31T20:00:00Z') // 01:30 IST on 1 Jan
+    expect(todayIst(t)).toBe('2027-01-01')
+    expect(minutesIst(t)).toBe(90)
+  })
+  it('addMonths crosses the year both ways', () => {
+    expect(addMonths('2026-12', 1)).toBe('2027-01')
+    expect(addMonths('2027-01', -1)).toBe('2026-12')
+    expect(addMonths('2026-01', -13)).toBe('2024-12')
+  })
+  it('daysInMonth handles leap years', () => {
+    expect(daysInMonth('2028-02')).toBe(29)
+    expect(daysInMonth('2027-02')).toBe(28)
+    expect(daysInMonth('2026-12')).toBe(31)
+  })
+  it('labels', () => {
+    expect(monthLabel('2026-12')).toBe('December 2026')
+    expect(weekdayShort('2026-12-08')).toBe('Tue')
+    expect(dayLabel('2026-12-08')).toContain('8 December 2026')
+    expect(hourLabel(0)).toBe('12 am')
+    expect(hourLabel(12)).toBe('12 pm')
+    expect(hourLabel(15)).toBe('3 pm')
+  })
+  it('addDays crosses month ends', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+    expect(addDays('2027-03-01', -1)).toBe('2027-02-28')
+  })
+  it('istDayMinute moves UTC evenings into the next IST day', () => {
+    expect(istDayMinute('2026-12-08T19:00:00Z')).toEqual({ day: '2026-12-09', minute: 30 })
+  })
+  it('toLocalInput handles end of day', () => {
+    expect(toLocalInput('2026-12-08', 570)).toBe('2026-12-08T09:30')
+    expect(toLocalInput('2026-12-31', 1440)).toBe('2027-01-01T00:00')
+  })
+})

@@ -2,7 +2,10 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { PublicOnly, RequireSignedIn, RequireVerified } from './auth/guards'
 import ForgotPassword from './pages/ForgotPassword'
+import BoardPage from './pages/BoardPage'
 import Tasks from './pages/Tasks'
+import Demo from './pages/Demo'
+import ErrorBoundary from './components/ErrorBoundary'
 import Login from './pages/Login'
 import SignUp from './pages/SignUp'
 import VerifyEmail from './pages/VerifyEmail'
@@ -23,7 +26,10 @@ function AppRoutes() {
   if (!configured) return <NotConfigured />
   return (
     <Routes>
-      <Route path="/" element={<RequireVerified><Tasks /></RequireVerified>} />
+      <Route path="/" element={<RequireVerified><BoardPage /></RequireVerified>} />
+      <Route path="/day/:day" element={<RequireVerified><BoardPage /></RequireVerified>} />
+      <Route path="/list" element={<RequireVerified><Tasks /></RequireVerified>} />
+      {import.meta.env.DEV && <Route path="/demo" element={<Demo />} />}
       <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
       <Route path="/signup" element={<PublicOnly><SignUp /></PublicOnly>} />
       <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
@@ -37,7 +43,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <ErrorBoundary>
+          <AppRoutes />
+        </ErrorBoundary>
       </AuthProvider>
     </BrowserRouter>
   )

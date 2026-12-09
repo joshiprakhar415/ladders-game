@@ -42,3 +42,69 @@ export function nextHourIst(now: Date = new Date(), plusHours = 0): string {
   const shifted = Math.floor((now.getTime() + IST_OFFSET_MS) / hour) * hour + hour * (1 + plusHours)
   return new Date(shifted).toISOString().slice(0, 16)
 }
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** Today in IST as "YYYY-MM-DD". */
+export function todayIst(now: Date = new Date()): string {
+  return new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 10)
+}
+
+/** Minutes since midnight IST for the given moment. */
+export function minutesIst(now: Date = new Date()): number {
+  const d = new Date(now.getTime() + IST_OFFSET_MS)
+  return d.getUTCHours() * 60 + d.getUTCMinutes()
+}
+
+/** "2026-12" + n months → "2027-01". */
+export function addMonths(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number)
+  const idx = y * 12 + (m - 1) + n
+  return `${Math.floor(idx / 12)}-${pad((idx % 12) + 1)}`
+}
+
+export function daysInMonth(month: string): number {
+  const [y, m] = month.split('-').map(Number)
+  return new Date(Date.UTC(y, m, 0)).getUTCDate()
+}
+
+/** "2026-12" → "December 2026". */
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number)
+  return new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(new Date(Date.UTC(y, m - 1, 1)))
+}
+
+/** "2026-12-08" → "Tue". */
+export function weekdayShort(day: string): string {
+  return new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: 'short' }).format(new Date(`${day}T00:00:00Z`))
+}
+
+/** "2026-12-08" → "Tuesday, 8 December 2026". */
+export function dayLabel(day: string): string {
+  return new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(
+    new Date(`${day}T00:00:00Z`),
+  )
+}
+
+export function addDays(day: string, n: number): string {
+  return new Date(new Date(`${day}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10)
+}
+
+/** The IST calendar day and minute-of-day for a UTC ISO time. */
+export function istDayMinute(iso: string): { day: string; minute: number } {
+  const d = new Date(new Date(iso).getTime() + IST_OFFSET_MS)
+  return { day: d.toISOString().slice(0, 10), minute: d.getUTCHours() * 60 + d.getUTCMinutes() }
+}
+
+/** A datetime-local value (IST clock) for a day and minute-of-day. Minute 1440 becomes 00:00 of the next day. */
+export function toLocalInput(day: string, minute: number): string {
+  const d = minute >= 1440 ? addDays(day, 1) : day
+  const m = minute >= 1440 ? minute - 1440 : minute
+  return `${d}T${pad(Math.floor(m / 60))}:${pad(m % 60)}`
+}
+
+/** "9 am", "12 pm" for an hour 0-23. */
+export function hourLabel(h: number): string {
+  const ap = h < 12 ? 'am' : 'pm'
+  return `${h % 12 === 0 ? 12 : h % 12} ${ap}`
+}
