@@ -6,11 +6,12 @@ import { isPendingDelete, putTask } from '../lib/taskStore'
 import { createTask, updateTask, type StoredStatus, type Task } from '../lib/tasksApi'
 import Modal from './Modal'
 import StatusPicker from './StatusPicker'
+import WhenPicker from './WhenPicker'
 
 interface Props {
   /** The task being edited, or null to add one. */
   task: Task | null
-  /** Times to start with when adding (datetime-local values, IST). */
+  /** Times to start with when adding (IST clock readings like 2026-12-21T17:00). */
   initial: { start: string; end: string }
   now: number
   onClose: () => void
@@ -35,16 +36,7 @@ export default function TaskForm({ task, initial, now, onClose, onSaved }: Props
 
   const s = istInputToIso(start)
   const e = istInputToIso(end)
-  const backwards = !!s && !!e && e <= s
-  const times = s && e && !backwards ? { start: s, end: e } : null
-
-  /** Moving the start keeps the length, so the end rarely has to be fixed by hand. */
-  function changeStart(value: string) {
-    const next = istInputToIso(value)
-    if (next && times) setEnd(isoToInput(new Date(Date.parse(next) + Date.parse(times.end) - Date.parse(times.start)).toISOString()))
-    setStart(value)
-    setClashes(null)
-  }
+  const times = s && e && e > s ? { start: s, end: e } : null
 
   async function save(confirm: boolean) {
     if (!times) return setError('Pick a start and an end time.')
@@ -85,21 +77,15 @@ export default function TaskForm({ task, initial, now, onClose, onSaved }: Props
             <input id="f-name" value={name} maxLength={100} autoFocus autoComplete="off" onChange={(x) => setName(x.target.value)} required />
           </div>
         </div>
-        <div className="row2">
-          <div className="field">
-            <label htmlFor="f-start">Starts</label>
-            <div className="field-box">
-              <input id="f-start" type="datetime-local" value={start} onChange={(x) => changeStart(x.target.value)} required />
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="f-end">Ends</label>
-            <div className="field-box">
-              <input id="f-end" type="datetime-local" value={end} onChange={(x) => { setEnd(x.target.value); setClashes(null) }} required />
-            </div>
-          </div>
-        </div>
-        {backwards && <p className="notice notice-error" role="alert">The end must be after the start.</p>}
+        <WhenPicker
+          start={start}
+          end={end}
+          onChange={(from, to) => {
+            setStart(from)
+            setEnd(to)
+            setClashes(null)
+          }}
+        />
         <div className="field">
           <label htmlFor="f-desc">Description <small>(optional)</small></label>
           <div className="field-box">

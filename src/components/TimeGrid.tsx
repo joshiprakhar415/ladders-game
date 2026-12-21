@@ -47,7 +47,7 @@ export default function TimeGrid({ days, tasks, today, now, onAdd, onOpenDay, on
     const el = scroller.current!
     const box = el.getBoundingClientRect()
     if (y > box.bottom - 30 && y > y0 + 20) el.scrollBy(0, 12)
-    else if (y < box.top + 60 && y < y0 - 20) el.scrollBy(0, -12)
+    else if (y < box.top + 30 && y < y0 - 20) el.scrollBy(0, -12)
   }
 
   function press(e: PointerEvent) {
@@ -151,7 +151,7 @@ export default function TimeGrid({ days, tasks, today, now, onAdd, onOpenDay, on
 
   const columns = { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }
   return (
-    <div className={`grid-view${days.length > 1 ? ' is-week' : ''}`} ref={scroller} role="group" aria-label={days.length > 1 ? 'Week calendar' : 'Day timeline'}>
+    <div className={`grid-view${days.length > 1 ? ' is-week' : ''}`} role="group" aria-label={days.length > 1 ? 'Week calendar' : 'Day timeline'}>
       {(days.length > 1 || long.length > 0) && (
         <div className="grid-top">
           {days.length > 1 && (
@@ -171,6 +171,7 @@ export default function TimeGrid({ days, tasks, today, now, onAdd, onOpenDay, on
           )}
         </div>
       )}
+      <div className="grid-scroll" ref={scroller}>
       <div className="grid-main" style={{ height: 24 * PH }}>
         {Array.from({ length: 24 }, (_, h) => (
           <div key={h} className="hour" style={{ top: h * PH }}>{h > 0 && <span>{hourLabel(h)}</span>}</div>
@@ -191,6 +192,7 @@ export default function TimeGrid({ days, tasks, today, now, onAdd, onOpenDay, on
             </div>
           ))}
         </div>
+      </div>
       </div>
     </div>
   )

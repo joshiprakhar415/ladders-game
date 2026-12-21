@@ -97,6 +97,7 @@ describe('form and label helpers', () => {
   })
   it('names the days only when there is more than one', () => {
     expect(rangeLabel('2026-12-08T03:30:00Z', '2026-12-08T18:30:00Z')).toBe('9 am – 12 am')
+    expect(rangeLabel('2026-12-07T18:30:00Z', '2026-12-08T18:30:00Z')).toBe('All day')
     expect(rangeLabel('2026-12-08T03:30:00Z', '2026-12-09T06:30:00Z')).toBe('8 Dec, 9 am – 9 Dec, 12 pm')
   })
   it('says am or pm once when both ends share it', () => {

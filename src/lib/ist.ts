@@ -1,18 +1,9 @@
 // Times are stored in UTC by the API and shown in IST (UTC+5:30, no daylight saving).
 
+import { writeDate } from './dateFormat'
+import { getPrefs } from './prefs'
+
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000
-
-const dateTime = new Intl.DateTimeFormat('en-IN', {
-  timeZone: 'Asia/Kolkata',
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-  hour12: true,
-})
-
-const dayOnly = new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short' })
 
 /** "2026-12-08T09:00" typed as IST (from a datetime-local input) → UTC ISO string, or null if it isn't valid. */
 export function istInputToIso(local: string): string | null {
@@ -23,13 +14,15 @@ export function istInputToIso(local: string): string | null {
 
 /** A UTC ISO string → "8 Dec 2026, 9:00 am" in IST. */
 export function formatIst(iso: string): string {
-  return dateTime.format(new Date(iso)).replace(/\s?(am|pm)/i, (_, ap: string) => ` ${ap.toLowerCase()}`)
+  const { day, minute } = istDayMinute(iso)
+  return `${writeDate(day, getPrefs().date, { weekday: false })}, ${minuteLabel(minute)}`
 }
 
-/** "2026-12-08" → "8 Dec". */
-export function formatDay(day: string): string {
-  return dayOnly.format(new Date(`${day}T00:00:00Z`))
-}
+/** "2026-12-08" → "8 Dec", in the chosen date format. Without a year unless asked. */
+export const formatDay = (day: string, year = false) => writeDate(day, getPrefs().date, { weekday: false, year })
+
+/** "2026-12-08" → "Tue, 8 Dec 2026", in the chosen date format. */
+export const formatFullDay = (day: string) => writeDate(day, getPrefs().date)
 
 /** The calendar days (IST) a task touches. Ending exactly at midnight does not touch the next day.
  *  The API sends this too; the app only works it out itself while a change is still being saved. */
@@ -61,10 +54,11 @@ export function clockRange(from: number, to: number): string {
   return `${a.slice(-2) === b.slice(-2) && from < to ? a.slice(0, -3) : a} – ${b}`
 }
 
-/** "9 – 11 am" on one day, "14 Dec, 8 am – 16 Dec, 8 pm" over several. */
+/** "9 – 11 am" on one day, "14 Dec, 8 am – 16 Dec, 8 pm" over several, "All day" from midnight to midnight. */
 export function rangeLabel(start: string, end: string): string {
   const s = istDayMinute(start)
   const e = istDayMinute(end)
+  if (Date.parse(end) - Date.parse(start) === 86_400_000 && s.minute === 0) return 'All day'
   if (daysTouched(start, end).length === 1) return clockRange(s.minute, e.minute)
   return `${formatDay(s.day)}, ${shortClock(s.minute)} – ${formatDay(e.day)}, ${shortClock(e.minute)}`
 }
@@ -112,7 +106,7 @@ export function weekdayShort(day: string): string {
   return new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: 'short' }).format(new Date(`${day}T00:00:00Z`))
 }
 
-/** "2026-12-08" → "Tuesday, 8 December 2026". */
+/** "2026-12-08" → "Tuesday, 8 December 2026". For screen readers: what people see is formatFullDay. */
 export function dayLabel(day: string): string {
   return new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(
     new Date(`${day}T00:00:00Z`),

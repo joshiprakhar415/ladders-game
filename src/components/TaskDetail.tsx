@@ -1,4 +1,4 @@
-import { dayLabel, istDayMinute, minuteLabel } from '../lib/ist'
+import { formatFullDay, istDayMinute, minuteLabel } from '../lib/ist'
 import { statusAt, timeNote, type Status } from '../lib/status'
 import type { Task } from '../lib/tasksApi'
 import Modal from './Modal'
@@ -6,7 +6,7 @@ import StatusPicker from './StatusPicker'
 
 const when = (iso: string) => {
   const { day, minute } = istDayMinute(iso)
-  return `${dayLabel(day)}, ${minuteLabel(minute)}`
+  return `${formatFullDay(day)}, ${minuteLabel(minute)}`
 }
 
 interface Props {

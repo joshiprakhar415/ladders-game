@@ -104,21 +104,22 @@ has to keep it up to date. The rules are in `src/lib/status.ts`:
 | `GET /api/tasks?month=2026-12` or `?day=2026-12-08` | List one month or one day. |
 | `GET /api/tasks/overdue` | Unfinished tasks whose end has passed, from any month (checks the 200 most recently ended). |
 | `DELETE /api/tasks/{id}` | Delete your own task. |
-| `GET /api/export` | Download your backup as JSON. |
+| `GET /api/export` | Every task you have, as JSON. The Settings page filters this and saves it as CSV or JSON. |
 
 Only unfinished tasks shorter than a day can clash: a week-long project doesn't warn about everything inside it.
 
 ## The app
 
-Routes: `/` month, `/week/YYYY-MM-DD`, `/day/YYYY-MM-DD`, `/list` status board. `?m=2027-01` picks a month on `/` and `/list`.
+Routes: `/` month, `/week/YYYY-MM-DD`, `/day/YYYY-MM-DD`, `/list` status board, `/settings`. `?m=2027-01` picks a month on `/` and `/list`.
 
 * **Overview:** counts per status for whatever is on screen. Press one to show only those tasks. The side list shows today
   and everything overdue from other days.
-* **Add:** click a day or a time, drag across days or hours for a longer task, or use **Add task**.
+* **Add:** click a time, drag across days or hours for a longer task, or use **Add task**. Clicking a day in the month opens that day.
 * **Move:** drag a task to another day or time; drag its bottom edge to change the end (15-minute steps). Esc cancels.
 * **Status:** tick a task to complete it, drag its card between columns, or pick a status in its window.
 * **Phones:** hold, then drag. A quick sideways swipe changes the month, week or day.
 * **Undo:** offered after every move, status change and delete. A delete is only sent after its 5-second window.
+* **Settings:** profile name, password link, light or dark theme, date format, filtered export (CSV or JSON) and log out. Theme and date format are kept per browser.
 * Changes show at once and are put back, with a message, if saving fails.
 
 **Try it without a login** (sample tasks, nothing is saved, not part of the deployed build): run `npm run demo:api` and
