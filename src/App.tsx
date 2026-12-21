@@ -6,6 +6,7 @@ import ForgotPassword from './pages/ForgotPassword'
 import BoardPage from './pages/BoardPage'
 import ErrorBoundary from './components/ErrorBoundary'
 import Login from './pages/Login'
+import Settings from './pages/Settings'
 import SignUp from './pages/SignUp'
 import VerifyEmail from './pages/VerifyEmail'
 
@@ -20,7 +21,7 @@ function NotConfigured() {
   )
 }
 
-/** The four views, mounted at `base`. */
+/** The four views and the settings, mounted at `base`. */
 function boardRoutes(base: string, wrap: (page: ReactElement) => ReactElement) {
   return (
     <Route path={base || '/'}>
@@ -28,6 +29,7 @@ function boardRoutes(base: string, wrap: (page: ReactElement) => ReactElement) {
       <Route path="week/:day" element={wrap(<BoardPage view="week" base={base} />)} />
       <Route path="day/:day" element={wrap(<BoardPage view="day" base={base} />)} />
       <Route path="list" element={wrap(<BoardPage view="list" base={base} />)} />
+      <Route path="settings" element={wrap(<Settings base={base} />)} />
     </Route>
   )
 }

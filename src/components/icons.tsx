@@ -28,6 +28,15 @@ export function StatusIcon({ status, size = 16 }: { status: Status; size?: numbe
   )
 }
 
+export function GearIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.6" strokeWidth="3.4" strokeDasharray="3.4 3.35" />
+      <circle cx="12" cy="12" r="5" strokeWidth="3.6" />
+    </svg>
+  )
+}
+
 /** The red player token: it always stands on "now". */
 export function Pawn({ size = 26 }: { size?: number }) {
   return (

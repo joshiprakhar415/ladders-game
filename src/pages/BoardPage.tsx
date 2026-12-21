@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useAuth } from '../auth/AuthContext'
+import { GearIcon } from '../components/icons'
 import MonthBoard from '../components/MonthBoard'
 import StatusBoard from '../components/StatusBoard'
 import StatusSummary from '../components/StatusSummary'
@@ -10,10 +10,11 @@ import TaskPanel from '../components/TaskPanel'
 import TimeGrid from '../components/TimeGrid'
 import UndoToasts from '../components/UndoToasts'
 import { monthsOf, weekOf } from '../lib/board'
-import { addDays, addMonths, dayLabel, formatDay, monthLabel, nextHourIst, todayIst, toLocalInput } from '../lib/ist'
+import { addDays, addMonths, formatDay, formatFullDay, monthLabel, nextHourIst, todayIst, toLocalInput } from '../lib/ist'
+import { usePrefs } from '../lib/prefs'
 import { STATUS_LABEL, statusAt, toStored, whyNot, type Status } from '../lib/status'
-import { changeTask, clearTaskCache, flushPendingDeletes, OVERDUE, scheduleDelete, useTasks } from '../lib/taskStore'
-import { downloadBackup, type Task, type TaskFields } from '../lib/tasksApi'
+import { changeTask, OVERDUE, scheduleDelete, useTasks } from '../lib/taskStore'
+import type { Task, TaskFields } from '../lib/tasksApi'
 
 export type View = 'month' | 'week' | 'day' | 'list'
 const TABS: [View, string][] = [['month', 'Month'], ['week', 'Week'], ['day', 'Day'], ['list', 'Status']]
@@ -59,13 +60,13 @@ function useNow() {
 
 function titleFor(view: View, month: string, days: string[]) {
   if (view === 'month' || view === 'list') return monthLabel(month)
-  if (view === 'day') return dayLabel(days[0]).replace(/^(\w{3})\w*, (\d+ \w+).*$/, '$1, $2')
-  return `${formatDay(days[0])} – ${formatDay(days[6])} ${days[6].slice(0, 4)}`
+  if (view === 'day') return formatFullDay(days[0])
+  return `${formatDay(days[0])} – ${formatDay(days[6], true)}`
 }
 
 /** The whole app once you are logged in: four views of the same tasks. `base` is where it is mounted ("/demo" in dev). */
 export default function BoardPage({ view, base = '' }: { view: View; base?: string }) {
-  const { logOut } = useAuth()
+  usePrefs() // the date format may change in another tab
   const navigate = useNavigate()
   const { day: dayParam } = useParams()
   const [search] = useSearchParams()
@@ -152,21 +153,6 @@ export default function BoardPage({ view, base = '' }: { view: View; base?: stri
     scheduleDelete(task, (text) => setNote({ text }))
   }
 
-  async function backup() {
-    try {
-      await downloadBackup()
-    } catch {
-      setNote({ text: 'Could not download the backup.' })
-    }
-  }
-
-  async function leave() {
-    await flushPendingDeletes()
-    await logOut()
-    clearTaskCache()
-    navigate('/login', { replace: true })
-  }
-
   const refresh = () => void Promise.all([reload(), late.reload()])
 
   // A quick sideways swipe changes the month, week or day. Holding still first starts a drag instead (pressDrag.ts).
@@ -208,6 +194,7 @@ export default function BoardPage({ view, base = '' }: { view: View; base?: stri
           ))}
         </nav>
         <button type="button" className="add-btn" onClick={() => add(null, view === 'day' ? anchor : today)}><b aria-hidden="true">+</b><span>Add task</span></button>
+        <Link className="icon-btn gear" to={`${base}/settings`} aria-label="Settings" title="Settings"><GearIcon /></Link>
       </header>
 
       <StatusSummary tasks={inView} now={now} only={only} onOnly={setOnly} />
@@ -232,8 +219,6 @@ export default function BoardPage({ view, base = '' }: { view: View; base?: stri
         <TaskPanel day={panelDay} isToday={panelDay === today} tasks={panelTasks} overdue={overdue} now={now} onOpenTask={setSelected} onStatus={setStatus} />
         <footer className="foot">
           <button type="button" className="linklike" onClick={refresh}>Refresh</button>
-          <button type="button" className="linklike" onClick={() => void backup()}>Download backup</button>
-          <button type="button" className="linklike" onClick={() => void leave()}>Log out</button>
         </footer>
       </aside>
 

@@ -1,4 +1,4 @@
-import { dayLabel, rangeLabel } from '../lib/ist'
+import { formatFullDay, rangeLabel } from '../lib/ist'
 import { STATUS_LABEL, statusAt, timeNote, type Status } from '../lib/status'
 import type { Task } from '../lib/tasksApi'
 import { StatusIcon } from './icons'
@@ -37,7 +37,7 @@ export default function TaskPanel({ day, isToday, tasks, overdue, now, onOpenTas
 
   return (
     <section className="panel" aria-label="Task list">
-      <h2>{isToday ? 'Today' : dayLabel(day).replace(/^(\w{3})\w*, (\d+ \w+).*$/, '$1, $2')}</h2>
+      <h2>{isToday ? 'Today' : formatFullDay(day)}</h2>
       {tasks.length ? rows(tasks) : <p className="hint">Nothing planned.</p>}
       {overdue.length > 0 && (
         <>

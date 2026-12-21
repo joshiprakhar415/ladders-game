@@ -10,7 +10,7 @@ const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 /** Bars shown per day before the rest fold into "+2 more". */
 const MAX_BARS = 3
 
-/** The month as a wall calendar. Click a day to add, drag across days to add a longer task, drag a bar to move it. */
+/** The month as a wall calendar. Click a day to open it, drag across days to add a longer task, drag a bar to move it. */
 export default function MonthBoard({ month, tasks, today, now, onAdd, onOpenDay, onOpenTask, onReschedule }: CalendarProps & { month: string }) {
   const weeks = useMemo(() => monthWeeks(month), [month])
   const [target, setTarget] = useState<{ from: string; to: string; id?: string } | null>(null)
@@ -60,14 +60,13 @@ export default function MonthBoard({ month, tasks, today, now, onAdd, onOpenDay,
                   style={{ gridColumn: col + 1 }}
                   className={`cell${col === 0 || col === 6 ? ' weekend' : ''}${day === today ? ' today' : ''}${isTarget ? ' target' : ''}`}
                 >
-                  <button type="button" className="cell-add" aria-label={`Add a task on ${label}`} onClick={() => onAdd(null, day)} />
                   <button
                     type="button"
-                    className="cell-n"
+                    className="cell-open"
                     aria-label={`Open ${label}${day === today ? ', today' : ''}, ${here.length} task${here.length === 1 ? '' : 's'}`}
                     onClick={() => onOpenDay(day)}
                   >
-                    {Number(day.slice(8))}
+                    <span>{Number(day.slice(8))}</span>
                   </button>
                   {day === today && <Pawn size={24} />}
                   {hidden > 0 && (

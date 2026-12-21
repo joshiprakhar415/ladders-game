@@ -5,6 +5,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User,
 } from 'firebase/auth'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -26,6 +27,7 @@ interface AuthValue {
   /** True when the email we tried to send right after sign-up could not be sent. */
   signupEmailFailed: boolean
   requestPasswordReset: (email: string) => Promise<void>
+  updateName: (name: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthValue | null>(null)
@@ -34,7 +36,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(firebaseConfigured)
   // Firebase mutates the same User object on reload, so bump a counter to re-render.
-  const [, setVersion] = useState(0)
+  const [version, setVersion] = useState(0)
   const [signupEmailFailed, setSignupEmailFailed] = useState(false)
 
   useEffect(() => {
@@ -91,6 +93,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async logOut() {
         if (auth) await signOut(auth)
       },
+      async updateName(name) {
+        if (!auth?.currentUser) throw new Error('not logged in')
+        await updateProfile(auth.currentUser, { displayName: name })
+        setVersion((v) => v + 1)
+      },
       refreshUser,
       signupEmailFailed,
       async sendVerificationEmail() {
@@ -101,7 +108,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await apiFetch('/api/auth/password-reset', { method: 'POST', json: { email }, authed: false })
       },
     }),
-    [user, loading, refreshUser, signupEmailFailed],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- version: the same User object with new contents
+    [user, version, loading, refreshUser, signupEmailFailed],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
