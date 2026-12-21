@@ -1,7 +1,8 @@
 # Snakes, Ladders & Logs
 
-A calendar and task tracker drawn as a snakes-and-ladders board. Days are squares, tasks are objects on the board
-(tree, snake, ladder, log) and a token marks today. It is **not** a dice game: no turns, dice or opponents.
+A calendar and task tracker with a board-game look: see every task and where it stands without reading the details.
+It works like Google Calendar and a Jira board. The board pieces are the statuses: a log is pending, the player token
+is in progress, a ladder is completed and a snake is overdue. It is **not** a dice game: no turns, dice or opponents.
 The roadmap is in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Vite + React + TypeScript frontend (static) and a Python FastAPI API in `/api`, deployed together on Vercel.
@@ -10,13 +11,13 @@ Firebase Auth + Firestore for users and data.
 ## Layout
 
 ```
-src/pages/      Screens: board, list, login, sign-up, forgot password, verify email, dev demo
-src/components/ Month board, day board, task form and detail, undo toasts, shapes
-src/lib/        Board maths, IST time helpers, API client, task cache, Firebase setup
+src/pages/      Screens: the board (month, week, day, status), login, sign-up, forgot password, verify email
+src/components/ Month calendar, week/day timeline, status board, side list, task form and detail, icons
+src/lib/        Status rules, calendar maths, IST time helpers, API client, task cache, Firebase setup
 src/auth/       Login state, route guards, validation
 api/            FastAPI app — all /api/* requests route to api/index.py on Vercel
 tests/          pytest tests for the API and task rules
-scripts/        smtp_check.py: checks your SMTP settings locally
+scripts/        smtp_check.py: checks your SMTP settings; demo_api.py: sample data without a login
 docs/           Roadmap, art direction and sketches
 firestore.rules Deny-all for now; the API uses the Admin SDK
 vercel.json     Build settings + /api rewrite
@@ -75,47 +76,59 @@ The Vercel build runs `npm test` before building, so a failing test blocks the d
 
 `GET /api/health` → `{"status":"ok","firebase":"connected|not configured|error","version":"…"}`
 
-## Phase 3 – Task engine
+## Tasks
 
-Tasks live in Firestore at `users/{uid}/tasks/{id}` as `{ name, start, end, months, createdAt }`. Times are stored in UTC and shown in IST (UTC+5:30). `months` (e.g. `["2026-12","2027-01"]`) lets one query fetch a month.
+Tasks live in Firestore at `users/{uid}/tasks/{id}` as `{ name, description, status, start, end, months, createdAt }`.
+Name, start and end are required; the description is optional. Times are stored in UTC and shown in IST (UTC+5:30).
+`months` (e.g. `["2026-12","2027-01"]`) lets one query fetch a month. Tasks saved before descriptions and statuses
+existed are read as pending with no description.
+
+### Status
+
+Three statuses are stored (`pending`, `in_progress`, `completed`). What is shown follows the task's own times, so nobody
+has to keep it up to date. The rules are in `src/lib/status.ts`:
+
+| Shown | When |
+| --- | --- |
+| Pending | Before the start |
+| In progress | Between start and end, or earlier if you start it early |
+| Overdue | The end has passed and it isn't completed. Never set by hand; move the task later to reopen it |
+| Completed | You marked it done |
+
+### API
 
 | Endpoint | What it does |
 | --- | --- |
 | `POST /api/tasks` | Create. Overlaps return `{saved:false, warning:"overlap"}`; re-send with `confirm=true` to save anyway. |
+| `PATCH /api/tasks/{id}` | Edit, reschedule or change status. Send only what changes. New times get the same overlap warning. |
 | `GET /api/tasks?month=2026-12` or `?day=2026-12-08` | List one month or one day. |
+| `GET /api/tasks/overdue` | Unfinished tasks whose end has passed, from any month (checks the 200 most recently ended). |
 | `DELETE /api/tasks/{id}` | Delete your own task. |
 | `GET /api/export` | Download your backup as JSON. |
-| `GET /api/tasks/classify?start&end` | Preview the object type without saving. |
-| `GET /api/object-types` | The rule table. |
 
-Object type is decided by the IST calendar days a task touches. A task ending exactly at midnight does not touch the next day. Rules are checked in this order:
+Only unfinished tasks shorter than a day can clash: a week-long project doesn't warn about everything inside it.
 
-| Priority | Object | Rule |
-| --- | --- | --- |
-| 1 | 🪵 Log | Touches 4 or more days |
-| 2 | 🪜 Ladder | 2–3 days and crosses into the next month |
-| 3 | 🐍 Snake | 2–3 days, within one month |
-| 4 | 🌳 Tree | Starts and ends on the same day |
+## The app
 
-Run the rule tests with `npm run test:api`.
+Routes: `/` month, `/week/YYYY-MM-DD`, `/day/YYYY-MM-DD`, `/list` status board. `?m=2027-01` picks a month on `/` and `/list`.
 
-## Phase 4 – The board
+* **Overview:** counts per status for whatever is on screen. Press one to show only those tasks. The side list shows today
+  and everything overdue from other days.
+* **Add:** click a day or a time, drag across days or hours for a longer task, or use **Add task**.
+* **Move:** drag a task to another day or time; drag its bottom edge to change the end (15-minute steps). Esc cancels.
+* **Status:** tick a task to complete it, drag its card between columns, or pick a status in its window.
+* **Phones:** hold, then drag. A quick sideways swipe changes the month, week or day.
+* **Undo:** offered after every move, status change and delete. A delete is only sent after its 5-second window.
+* Changes show at once and are put back, with a message, if saving fails.
 
-Routes: `/` month board, `/day/YYYY-MM-DD` day board, `/list` plain list from Phase 3.
+**Try it without a login** (sample tasks, nothing is saved, not part of the deployed build): run `npm run demo:api` and
+`npm run dev` in separate terminals, then open http://localhost:5173/demo.
 
-* **Month board:** drawn as a wall calendar with the weekday on each square, the token on today, and swipe or arrows to change month. Tap a day to open its panel, tap an object for details.
-* **Day board:** 24 hour squares numbered from the bottom up. Bars are exactly as long as the task, with a "now" marker and the token at the current hour.
-* **Tabs:** Month, Day and List switch views.
-* **Add:** the round `＋` button opens the form; `✏️ Draw` lets you drag across days or hours to start a task.
-* **Delete:** open an object and press Delete. The delete call is sent only after a 5-second Undo window, so undo costs no database writes.
+## Hardening
 
-## Phase 5 – Polish, hardening and launch
-
-- **Look:** a flat paper-cutout board with 3D-style objects (real snake, ladder, tree, log), Fredoka font, token hop and snake slither animations (off when the device asks for reduced motion).
 - **Free-tier guards:** a month is fetched once and cached in the browser for 5 minutes; per-user API limits (60 writes/min, 240 reads/min, 6 exports/min); the Firestore security rules still deny all direct access.
 - **Errors:** friendly offline and failed-load messages with retry; browser crashes are reported to `POST /api/client-errors` and appear in the Vercel logs.
-- **Accessibility:** every square and object is a keyboard-focusable button with a label; shapes differ as well as colours; tap targets are at least 44px.
-- **Developer preview:** `npm run dev`, then open `/demo` for a login-free preview with sample tasks (not included in the deployed build).
+- **Accessibility:** every day and task is a keyboard-focusable button with a label; each status has its own icon as well as its colour; everything a drag does can also be done in the edit form.
 
 ### Launch checklist (things only you can do)
 

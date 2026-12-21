@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { currentMonthIst, formatDay, formatIst, istInputToIso, nextHourIst } from './ist'
+import { clockRange, dayDiff, daysTouched, isoToInput, rangeLabel, formatDay, formatIst, istInputToIso, nextHourIst } from './ist'
 
 describe('istInputToIso', () => {
   it('turns an IST clock reading into UTC', () => {
@@ -31,13 +31,6 @@ describe('formatDay', () => {
   it('formats a calendar day without shifting it', () => {
     expect(formatDay('2026-12-08')).toBe('8 Dec')
     expect(formatDay('2027-01-01')).toBe('1 Jan')
-  })
-})
-
-describe('currentMonthIst', () => {
-  it('uses IST, not UTC, to decide the month', () => {
-    expect(currentMonthIst(new Date('2026-12-31T20:00:00Z'))).toBe('2027-01') // already 1 Jan in India
-    expect(currentMonthIst(new Date('2026-12-31T18:00:00Z'))).toBe('2026-12')
   })
 })
 
@@ -87,5 +80,30 @@ describe('calendar helpers', () => {
   it('toLocalInput handles end of day', () => {
     expect(toLocalInput('2026-12-08', 570)).toBe('2026-12-08T09:30')
     expect(toLocalInput('2026-12-31', 1440)).toBe('2027-01-01T00:00')
+  })
+})
+
+describe('daysTouched', () => {
+  it('counts IST days, without the day a task ends on at midnight', () => {
+    expect(daysTouched('2026-12-08T19:00:00Z', '2026-12-08T20:00:00Z')).toEqual(['2026-12-09'])
+    expect(daysTouched('2026-12-31T03:30:00Z', '2027-01-01T03:30:00Z')).toEqual(['2026-12-31', '2027-01-01'])
+    expect(daysTouched('2026-12-08T03:30:00Z', '2026-12-08T18:30:00Z')).toEqual(['2026-12-08'])
+  })
+})
+
+describe('form and label helpers', () => {
+  it('round-trips an input value', () => {
+    expect(isoToInput(istInputToIso('2026-12-09T00:30')!)).toBe('2026-12-09T00:30')
+  })
+  it('names the days only when there is more than one', () => {
+    expect(rangeLabel('2026-12-08T03:30:00Z', '2026-12-08T18:30:00Z')).toBe('9 am – 12 am')
+    expect(rangeLabel('2026-12-08T03:30:00Z', '2026-12-09T06:30:00Z')).toBe('8 Dec, 9 am – 9 Dec, 12 pm')
+  })
+  it('says am or pm once when both ends share it', () => {
+    expect([clockRange(540, 690), clockRange(690, 780), clockRange(0, 45), clockRange(1380, 60)]).toEqual(['9 – 11:30 am', '11:30 am – 1 pm', '12 – 12:45 am', '11 pm – 1 am'])
+  })
+  it('counts whole days between dates', () => {
+    expect(dayDiff('2026-12-30', '2027-01-02')).toBe(3)
+    expect(dayDiff('2026-12-10', '2026-12-08')).toBe(-2)
   })
 })

@@ -13,7 +13,8 @@ export default function Modal({ title, onClose, children }: { title: string; onC
       ref={ref}
       className="modal"
       aria-label={title}
-      onClose={onClose}
+      // Ignore a late "close" event for a window that is open again (React remounts everything once in dev).
+      onClose={() => ref.current && !ref.current.open && onClose()}
       onClick={(e) => e.target === ref.current && onClose()}
     >
       <div className="modal-body">

@@ -67,3 +67,29 @@ def test_deleting_a_missing_document_returns_false():
     store, col = make()
     col.document.return_value.delete.side_effect = NotFound("gone")
     assert store.delete("u1", "t1") is False
+
+
+def test_ended_tasks_use_one_bounded_single_field_query():
+    store, col = make()
+    query = col.where.return_value.order_by.return_value.limit
+    query.return_value.stream.return_value = []
+    now = object()
+    assert store.list_ended("u1", now, 200) == []
+    f = col.where.call_args.kwargs["filter"]
+    assert (f.field_path, f.op_string, f.value) == ("end", "<=", now)
+    col.where.return_value.order_by.assert_called_once_with("end", direction="DESCENDING")
+    query.assert_called_once_with(200)
+
+
+def test_get_returns_none_for_a_missing_document():
+    store, col = make()
+    col.document.return_value.get.return_value = MagicMock(exists=False)
+    assert store.get("u1", "t1") is None
+
+
+def test_update_changes_fields_and_reports_a_missing_document():
+    store, col = make()
+    assert store.update("u1", "t1", {"name": "y"}) is True
+    col.document.return_value.update.assert_called_once_with({"name": "y"})
+    col.document.return_value.update.side_effect = NotFound("gone")
+    assert store.update("u1", "t1", {"name": "y"}) is False

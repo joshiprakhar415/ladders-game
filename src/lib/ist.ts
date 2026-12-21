@@ -31,9 +31,42 @@ export function formatDay(day: string): string {
   return dayOnly.format(new Date(`${day}T00:00:00Z`))
 }
 
-/** The current month in IST as "YYYY-MM". */
-export function currentMonthIst(now: Date = new Date()): string {
-  return new Date(now.getTime() + IST_OFFSET_MS).toISOString().slice(0, 7)
+/** The calendar days (IST) a task touches. Ending exactly at midnight does not touch the next day.
+ *  The API sends this too; the app only works it out itself while a change is still being saved. */
+export function daysTouched(start: string, end: string): string[] {
+  const last = istDayMinute(new Date(Date.parse(end) - 1).toISOString()).day
+  const out = [istDayMinute(start).day]
+  while (out[out.length - 1] < last) out.push(addDays(out[out.length - 1], 1))
+  return out
+}
+
+/** A UTC ISO time → the value a datetime-local input shows (IST clock). */
+export function isoToInput(iso: string): string {
+  const { day, minute } = istDayMinute(iso)
+  return toLocalInput(day, minute)
+}
+
+/** 570 → "9:30 am"; 1440 → "12:00 am". */
+export function minuteLabel(min: number): string {
+  const h = Math.floor(min / 60) % 24
+  return `${h % 12 === 0 ? 12 : h % 12}:${pad(min % 60)} ${h < 12 ? 'am' : 'pm'}`
+}
+
+/** "9 am", "9:30 am": no ":00", so times stay short enough to scan. */
+const shortClock = (min: number) => minuteLabel(min).replace(':00', '')
+
+/** "9 – 11 am", "11:30 am – 1 pm". */
+export function clockRange(from: number, to: number): string {
+  const [a, b] = [shortClock(from), shortClock(to)]
+  return `${a.slice(-2) === b.slice(-2) && from < to ? a.slice(0, -3) : a} – ${b}`
+}
+
+/** "9 – 11 am" on one day, "14 Dec, 8 am – 16 Dec, 8 pm" over several. */
+export function rangeLabel(start: string, end: string): string {
+  const s = istDayMinute(start)
+  const e = istDayMinute(end)
+  if (daysTouched(start, end).length === 1) return clockRange(s.minute, e.minute)
+  return `${formatDay(s.day)}, ${shortClock(s.minute)} – ${formatDay(e.day)}, ${shortClock(e.minute)}`
 }
 
 /** The next whole hour in IST as a datetime-local value, plus `plusHours`. */
@@ -108,3 +141,6 @@ export function hourLabel(h: number): string {
   const ap = h < 12 ? 'am' : 'pm'
   return `${h % 12 === 0 ? 12 : h % 12} ${ap}`
 }
+
+/** Whole days from a to b: dayDiff('2026-12-08', '2026-12-10') is 2. */
+export const dayDiff = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000)

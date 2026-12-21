@@ -1,20 +1,43 @@
-import { formatIst } from '../lib/ist'
+import { dayLabel, istDayMinute, minuteLabel } from '../lib/ist'
+import { statusAt, timeNote, type Status } from '../lib/status'
 import type { Task } from '../lib/tasksApi'
 import Modal from './Modal'
-import { KIND_ICON, KIND_LABEL } from './kinds'
+import StatusPicker from './StatusPicker'
 
-export default function TaskDetail({ task, onClose, onDelete }: { task: Task; onClose: () => void; onDelete: () => void }) {
+const when = (iso: string) => {
+  const { day, minute } = istDayMinute(iso)
+  return `${dayLabel(day)}, ${minuteLabel(minute)}`
+}
+
+interface Props {
+  task: Task
+  now: number
+  onClose: () => void
+  onStatus: (task: Task, status: Status) => void
+  onEdit: () => void
+  onDelete: () => void
+}
+
+export default function TaskDetail({ task, now, onClose, onStatus, onEdit, onDelete }: Props) {
+  const status = statusAt(task, now)
   return (
-    <Modal title={`${KIND_ICON[task.type]} ${task.name}`} onClose={onClose}>
+    <Modal title={task.name} onClose={onClose}>
+      <p className={`time-note note-${status}`}>{timeNote(task, now)}</p>
+      <StatusPicker times={task} value={status} now={now} onPick={(s) => onStatus(task, s)} />
       <dl className="detail">
-        <dt>Type</dt>
-        <dd>{KIND_LABEL[task.type]} ({task.dayCount} {task.dayCount === 1 ? 'day' : 'days'})</dd>
         <dt>Starts</dt>
-        <dd>{formatIst(task.start)} IST</dd>
+        <dd>{when(task.start)}</dd>
         <dt>Ends</dt>
-        <dd>{formatIst(task.end)} IST</dd>
+        <dd>{when(task.end)}</dd>
+        {task.description && (
+          <>
+            <dt>Details</dt>
+            <dd className="detail-desc">{task.description}</dd>
+          </>
+        )}
       </dl>
       <div className="actions">
+        <button type="button" className="btn btn-primary" onClick={onEdit}>Edit</button>
         <button type="button" className="btn btn-danger" onClick={onDelete}>Delete</button>
         <button type="button" className="btn btn-quiet" onClick={onClose}>Close</button>
       </div>

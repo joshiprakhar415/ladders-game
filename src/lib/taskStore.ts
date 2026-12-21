@@ -1,15 +1,19 @@
 // One place that holds the tasks the page is showing.
 //  - Month cache: a month is fetched once, then reused for a few minutes, so flipping around the board costs no
-//    database reads. Creating or deleting updates the cache by hand.
+//    database reads. Creating, editing or deleting updates the cache by hand.
+//  - Overdue list: unfinished tasks from any month, cached the same way under the key "overdue".
+//  - Quick changes: a new status or time shows at once and is undone if the server refuses it.
 //  - Undo delete: a deleted task disappears at once, but the DELETE call is only sent after 5 seconds, so Undo is free.
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { auth } from './firebase'
 import { ApiError } from './api'
-import { deleteTask, listMonth, type Task } from './tasksApi'
+import { daysTouched } from './ist'
+import { deleteTask, listMonth, listOverdue, updateTask, type Task, type TaskFields } from './tasksApi'
 
 const FRESH_MS = 5 * 60 * 1000
 export const UNDO_MS = 5000
+export const OVERDUE = 'overdue'
 
 interface Entry {
   tasks: Task[]
@@ -35,7 +39,9 @@ const subscribe = (l: () => void) => {
 }
 const snapshot = () => version
 
-const key = (month: string) => `tasks:${auth?.currentUser?.uid ?? 'anon'}:${month}`
+// v2: tasks have a status and a description. Older cached copies are ignored.
+const prefix = () => `tasks:v2:${auth?.currentUser?.uid ?? 'anon'}:`
+const key = (month: string) => prefix() + month
 
 function readSession(month: string): Entry | null {
   try {
@@ -59,14 +65,31 @@ function setEntry(month: string, tasks: Task[]) {
   writeSession(month, entry)
 }
 
-/** Load a month unless a fresh copy is cached. `force` always asks the server. */
+/** Bring months cached before a page reload back into memory, so a change reaches every copy of a task. */
+function hydrate() {
+  try {
+    const p = prefix()
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i)
+      const month = k?.startsWith(p) ? k.slice(p.length) : null
+      if (month && !cache.has(month)) {
+        const e = readSession(month)
+        if (e) cache.set(month, e)
+      }
+    }
+  } catch {
+    /* storage blocked: nothing to bring back */
+  }
+}
+
+/** Load a month (or the overdue list) unless a fresh copy is cached. `force` always asks the server. */
 export function loadMonth(month: string, force = false): Promise<void> {
   const known = cache.get(month) ?? readSession(month)
   if (known && !cache.has(month)) cache.set(month, known)
   if (!force && known && Date.now() - known.at < FRESH_MS) return Promise.resolve()
   const running = inflight.get(month)
   if (running) return running
-  const p = listMonth(month)
+  const p = (month === OVERDUE ? listOverdue() : listMonth(month))
     .then((r) => {
       setEntry(month, r.tasks)
       errors.delete(month)
@@ -83,16 +106,47 @@ export function loadMonth(month: string, force = false): Promise<void> {
   return p
 }
 
-/** Put a freshly saved task into every cached month it touches. */
-export function addTaskToCache(task: Task) {
-  for (const m of task.months) {
-    const e = cache.get(m)
-    if (e) setEntry(m, [...e.tasks.filter((t) => t.id !== task.id), task])
+const belongs = (task: Task, key: string) =>
+  key === OVERDUE ? task.status !== 'completed' && Date.parse(task.end) <= Date.now() : task.months.includes(key)
+
+/** Put a saved task into every cached month it touches, and take it out of the ones it left. */
+export function putTask(task: Task) {
+  hydrate()
+  for (const [m, e] of cache) {
+    const here = belongs(task, m)
+    if (here || e.tasks.some((t) => t.id === task.id)) {
+      const rest = e.tasks.filter((t) => t.id !== task.id)
+      // Editing keeps the age of the copy, so it is still refreshed from the server on time.
+      const entry = { tasks: here ? [...rest, task] : rest, at: e.at }
+      cache.set(m, entry)
+      writeSession(m, entry)
+    }
   }
   emit()
 }
 
+const latest = new Map<string, number>()
+
+/** Change a task and show it straight away. If saving fails the old version comes back and the error is thrown. */
+export async function changeTask(task: Task, changes: Partial<TaskFields>): Promise<void> {
+  const turn = (latest.get(task.id) ?? 0) + 1
+  latest.set(task.id, turn)
+  const next = { ...task, ...changes }
+  next.days = daysTouched(next.start, next.end)
+  next.months = [...new Set(next.days.map((d) => d.slice(0, 7)))]
+  putTask(next)
+  try {
+    const r = await updateTask(task.id, changes, true)
+    // A newer change may already be on screen: only the last one gets to update it.
+    if (r.saved && latest.get(task.id) === turn) putTask(r.task)
+  } catch (e) {
+    if (latest.get(task.id) === turn) putTask(task)
+    throw e
+  }
+}
+
 function removeFromCache(id: string) {
+  hydrate()
   for (const [m, e] of cache) if (e.tasks.some((t) => t.id === id)) setEntry(m, e.tasks.filter((t) => t.id !== id))
 }
 
@@ -109,7 +163,7 @@ export function scheduleDelete(task: Task, onFail: (message: string) => void) {
       .catch((e: unknown) => {
         pending.delete(task.id)
         emit()
-        onFail(e instanceof ApiError && e.status === 404 ? 'That task was already gone.' : 'Could not delete the task. It is back on the board.')
+        onFail(e instanceof ApiError && e.status === 404 ? 'That task was already gone.' : 'Could not delete the task. It is back on the calendar.')
         if (e instanceof ApiError && e.status === 404) removeFromCache(task.id)
       })
   }, UNDO_MS)
@@ -145,6 +199,7 @@ export function undoDelete(id: string) {
 export function clearTaskCache() {
   cache.clear()
   errors.clear()
+  latest.clear()
   for (const p of pending.values()) clearTimeout(p.timer)
   pending.clear()
   try {
@@ -165,17 +220,24 @@ export function usePendingDeletes(): Task[] {
   return pendingList
 }
 
-/** Tasks touching a month (without ones waiting to be deleted), plus loading and error state. */
-export function useMonthTasks(month: string) {
+/** Tasks from the given months or the overdue list (without ones waiting to be deleted), plus loading and error state.
+ *  `tasks` is null until every one of them has loaded once. */
+export function useTasks(keys: string[]) {
   useSyncExternalStore(subscribe, snapshot)
+  const id = keys.join()
   useEffect(() => {
-    void loadMonth(month)
-  }, [month])
-  const entry = cache.get(month) ?? readSession(month)
-  const hidden = new Set(pending.keys())
-  const tasks = entry ? entry.tasks.filter((t) => !hidden.has(t.id)) : null
-  const reload = useCallback(() => loadMonth(month, true), [month])
-  return { tasks, loading: inflight.has(month), error: errors.get(month) ?? null, reload }
+    for (const k of id.split(',')) void loadMonth(k)
+  }, [id])
+  const entries = keys.map((k) => cache.get(k) ?? readSession(k))
+  const byId = new Map<string, Task>()
+  for (const e of entries) for (const t of e?.tasks ?? []) if (!pending.has(t.id)) byId.set(t.id, t)
+  const reload = useCallback(() => Promise.all(id.split(',').map((k) => loadMonth(k, true))), [id])
+  return {
+    tasks: entries.every(Boolean) ? [...byId.values()].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end)) : null,
+    loading: keys.some((k) => inflight.has(k)),
+    error: keys.map((k) => errors.get(k)).find(Boolean) ?? null,
+    reload,
+  }
 }
 
 /** Test hook. */

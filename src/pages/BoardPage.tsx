@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
-import DayBoard from '../components/DayBoard'
 import MonthBoard from '../components/MonthBoard'
-import { KIND_COLOR, KIND_ICON, KIND_LABEL } from '../components/kinds'
+import StatusBoard from '../components/StatusBoard'
+import StatusSummary from '../components/StatusSummary'
 import TaskDetail from '../components/TaskDetail'
 import TaskForm from '../components/TaskForm'
+import TaskPanel from '../components/TaskPanel'
+import TimeGrid from '../components/TimeGrid'
 import UndoToasts from '../components/UndoToasts'
-import { addDays, addMonths, dayLabel, formatIst, istDayMinute, minutesIst, monthLabel, nextHourIst, todayIst } from '../lib/ist'
-import { clearTaskCache, flushPendingDeletes, scheduleDelete, useMonthTasks } from '../lib/taskStore'
-import { downloadBackup, objectTypes, type ObjectTypeInfo, type Task } from '../lib/tasksApi'
+import { monthsOf, weekOf } from '../lib/board'
+import { addDays, addMonths, dayLabel, formatDay, monthLabel, nextHourIst, todayIst, toLocalInput } from '../lib/ist'
+import { STATUS_LABEL, statusAt, toStored, whyNot, type Status } from '../lib/status'
+import { changeTask, clearTaskCache, flushPendingDeletes, OVERDUE, scheduleDelete, useTasks } from '../lib/taskStore'
+import { downloadBackup, type Task, type TaskFields } from '../lib/tasksApi'
 
-/** 570 → "9:30 am". */
-const minuteText = (m: number) => `${Math.floor(m / 60) % 12 === 0 ? 12 : Math.floor(m / 60) % 12}:${String(m % 60).padStart(2, '0')} ${m < 720 ? 'am' : 'pm'}`
+export type View = 'month' | 'week' | 'day' | 'list'
+const TABS: [View, string][] = [['month', 'Month'], ['week', 'Week'], ['day', 'Day'], ['list', 'Status']]
 
 const isDay = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v)
 const isMonth = (v: string | null) => !!v && /^\d{4}-(0[1-9]|1[0-2])$/.test(v)
@@ -32,32 +36,59 @@ function useOnline() {
   return on
 }
 
-/** Phase 4 and 5: the month board and the day board. */
-export default function BoardPage() {
+/** The clock everything is measured against. Ticks on the minute, and catches up when the tab is opened again. */
+function useNow() {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const tick = () => setNow(Date.now())
+    const onShow = () => document.visibilityState === 'visible' && tick()
+    let every: ReturnType<typeof setInterval>
+    const first = setTimeout(() => {
+      tick()
+      every = setInterval(tick, 60_000)
+    }, 60_000 - (Date.now() % 60_000))
+    document.addEventListener('visibilitychange', onShow)
+    return () => {
+      clearTimeout(first)
+      clearInterval(every)
+      document.removeEventListener('visibilitychange', onShow)
+    }
+  }, [])
+  return now
+}
+
+function titleFor(view: View, month: string, days: string[]) {
+  if (view === 'month' || view === 'list') return monthLabel(month)
+  if (view === 'day') return dayLabel(days[0]).replace(/^(\w{3})\w*, (\d+ \w+).*$/, '$1, $2')
+  return `${formatDay(days[0])} – ${formatDay(days[6])} ${days[6].slice(0, 4)}`
+}
+
+/** The whole app once you are logged in: four views of the same tasks. `base` is where it is mounted ("/demo" in dev). */
+export default function BoardPage({ view, base = '' }: { view: View; base?: string }) {
   const { logOut } = useAuth()
   const navigate = useNavigate()
   const { day: dayParam } = useParams()
-  const [search, setSearch] = useSearchParams()
-  const today = todayIst()
+  const [search] = useSearchParams()
+  const now = useNow()
+  const today = todayIst(new Date(now))
+  const thisMonth = today.slice(0, 7)
 
-  const day = isDay(dayParam) ? dayParam! : null
-  const month = day ? day.slice(0, 7) : isMonth(search.get('m')) ? search.get('m')! : today.slice(0, 7)
+  const byDay = view === 'week' || view === 'day'
+  const validDay = isDay(dayParam)
+  const month = byDay && validDay ? dayParam!.slice(0, 7) : isMonth(search.get('m')) ? search.get('m')! : thisMonth
+  // The day to land on when switching between views.
+  const anchor = byDay && validDay ? dayParam! : month === thisMonth ? today : `${month}-01`
+  const days = view === 'day' ? [anchor] : view === 'week' ? weekOf(anchor) : []
 
   const online = useOnline()
-  const { tasks, loading, error, reload } = useMonthTasks(month)
+  const { tasks, loading, error, reload } = useTasks(byDay ? monthsOf(days) : [month])
+  const current = useTasks([thisMonth])
+  const late = useTasks([OVERDUE])
 
-  const [now, setNow] = useState(() => minutesIst())
-  useEffect(() => {
-    const t = setInterval(() => setNow(minutesIst()), 60_000)
-    return () => clearInterval(t)
-  }, [])
-
-  const [draw, setDraw] = useState(false)
-  const [form, setForm] = useState<{ start: string; end: string } | null>(null)
+  const [form, setForm] = useState<{ task: Task | null; start: string; end: string } | null>(null)
   const [selected, setSelected] = useState<Task | null>(null)
-  const [fresh, setFresh] = useState<string | null>(null)
-  const [note, setNote] = useState<string | null>(null)
-  const [types, setTypes] = useState<ObjectTypeInfo[]>([])
+  const [only, setOnly] = useState<Status | null>(null)
+  const [note, setNote] = useState<{ text: string; undo?: () => void } | null>(null)
 
   // Messages fade away on their own so an old "Saved" never lingers.
   useEffect(() => {
@@ -66,153 +97,176 @@ export default function BoardPage() {
     return () => clearTimeout(t)
   }, [note])
 
-  useEffect(() => {
-    objectTypes().then((r) => setTypes(r.types)).catch(() => undefined)
-  }, [])
+  const swipe = useRef<{ x: number; y: number; at: number } | null>(null)
 
-  const go = (m: string) => setSearch(m === today.slice(0, 7) ? {} : { m })
-  const swipe = useRef<{ x: number; y: number } | null>(null)
-  const swipeHandlers = draw
-    ? {}
-    : {
-        onPointerDown: (e: PointerEvent) => void (swipe.current = { x: e.clientX, y: e.clientY }),
-        onPointerUp: (e: PointerEvent) => {
-          const s = swipe.current
-          swipe.current = null
-          if (!s || day) return
-          const dx = e.clientX - s.x
-          if (Math.abs(dx) > 70 && Math.abs(e.clientY - s.y) < 50) go(addMonths(month, dx < 0 ? 1 : -1))
-        },
-      }
+  // A day in the address that isn't a real date (like /day/2026-02-30) goes back to the month.
+  if (byDay && !validDay) return <Navigate to={`${base}/`} replace />
 
-  const panelDay = day ?? (today.startsWith(month) ? today : `${month}-01`)
-  const panelTasks = (tasks ?? []).filter((t) => t.days.includes(panelDay))
-  const openForm = (init?: { start: string; end: string }) => setForm(init ?? { start: nextHourIst(), end: nextHourIst(new Date(), 1) })
-  const list = tasks ?? []
+  const path = (v: View, day: string) => {
+    if (v === 'day' || v === 'week') return `${base}/${v}/${day}`
+    const m = day.slice(0, 7)
+    return `${base}/${v === 'list' ? 'list' : ''}${m === thisMonth ? '' : `?m=${m}`}`
+  }
+  const step = (n: number) => navigate(path(view, view === 'day' ? addDays(anchor, n) : view === 'week' ? addDays(anchor, n * 7) : `${addMonths(month, n)}-01`))
+  const showsToday = view === 'day' ? anchor === today : view === 'week' ? days.includes(today) : month === thisMonth
+  const unit = view === 'day' ? 'day' : view === 'week' ? 'week' : 'month'
+
+  const inView = (tasks ?? []).filter((t) => !byDay || t.days.some((d) => days.includes(d)))
+  const shown = only ? inView.filter((t) => statusAt(t, now) === only) : inView
+
+  // The side list: the day being looked at (today, except on the Day view), then everything that slipped.
+  const panelDay = view === 'day' ? anchor : today
+  const panelTasks = ((view === 'day' ? tasks : current.tasks) ?? []).filter((t) => t.days.includes(panelDay))
+  const known = new Map([...(late.tasks ?? []), ...(current.tasks ?? []), ...(tasks ?? [])].map((t) => [t.id, t]))
+  const overdue = [...known.values()]
+    .filter((t) => statusAt(t, now) === 'overdue' && !panelTasks.some((p) => p.id === t.id))
+    .sort((a, b) => a.end.localeCompare(b.end))
+
+  /** With no exact times: the next full hour today, or 9 am on any other day. */
+  function add(range: { start: string; end: string } | null, day = today) {
+    const times = range ?? (day === today ? { start: nextHourIst(), end: nextHourIst(new Date(), 1) } : { start: toLocalInput(day, 540), end: toLocalInput(day, 600) })
+    setForm({ task: null, ...times })
+  }
+
+  async function change(task: Task, changes: Partial<TaskFields>, text: string) {
+    const before = Object.fromEntries(Object.keys(changes).map((k) => [k, task[k as keyof TaskFields]])) as Partial<TaskFields>
+    setNote({ text, undo: () => void change({ ...task, ...changes }, before, 'Undone.').then(() => undefined) })
+    try {
+      await changeTask(task, changes)
+    } catch {
+      setNote({ text: `Could not save “${task.name}”. It is back the way it was.` })
+    }
+  }
+
+  function setStatus(task: Task, status: Status) {
+    const no = whyNot(status, task, now)
+    if (no) return setNote({ text: no })
+    const changes = { status: toStored(status, task, now) }
+    if (selected?.id === task.id) setSelected({ ...task, ...changes })
+    void change(task, changes, `“${task.name}” is now ${STATUS_LABEL[statusAt({ ...task, ...changes }, now)].toLowerCase()}.`)
+  }
+
+  function remove(task: Task) {
+    setSelected(null)
+    setNote(null)
+    scheduleDelete(task, (text) => setNote({ text }))
+  }
 
   async function backup() {
     try {
       await downloadBackup()
     } catch {
-      setNote('Could not download the backup.')
+      setNote({ text: 'Could not download the backup.' })
     }
   }
 
-  // A day in the address that isn't a real date (like /day/2026-02-30) goes back to the month board.
-  if (dayParam !== undefined && !day) return <Navigate to="/" replace />
+  async function leave() {
+    await flushPendingDeletes()
+    await logOut()
+    clearTaskCache()
+    navigate('/login', { replace: true })
+  }
+
+  const refresh = () => void Promise.all([reload(), late.reload()])
+
+  // A quick sideways swipe changes the month, week or day. Holding still first starts a drag instead (pressDrag.ts).
+  const swipeHandlers = {
+    onPointerDown: (e: PointerEvent) => void (swipe.current = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null),
+    onPointerCancel: () => void (swipe.current = null),
+    onPointerUp: (e: PointerEvent) => {
+      const s = swipe.current
+      swipe.current = null
+      if (!s || e.timeStamp - s.at > 350) return
+      const dx = e.clientX - s.x
+      if (Math.abs(dx) > 60 && Math.abs(e.clientY - s.y) < 50) step(dx < 0 ? 1 : -1)
+    },
+  }
+
+  const calendar = {
+    tasks: shown,
+    today,
+    now,
+    onAdd: add,
+    onOpenDay: (d: string) => navigate(path('day', d)),
+    onOpenTask: setSelected,
+    onReschedule: (t: Task, times: { start: string; end: string }) => void change(t, times, `Moved “${t.name}”.`),
+  }
+  const open = selected && (known.get(selected.id) ?? selected)
 
   return (
-    <main className="board-page layout">
-      <header className="area-head">
-        <p className="eyebrow">{day ? 'Climb the day' : 'Snakes, Ladders & Logs'}</p>
-        <div className="board-nav">
-          <h1 aria-live="polite">{day ? dayLabel(day).replace(/^(\w{3})\w*, (\d+ \w+).*$/, '$1, $2') : monthLabel(month)}</h1>
-          {!day && month !== today.slice(0, 7) && <button type="button" className="pill" onClick={() => go(today.slice(0, 7))}>Today</button>}
-          <button type="button" className="icon-btn" aria-label={day ? 'Previous day' : 'Previous month'} onClick={() => (day ? navigate(`/day/${addDays(day, -1)}`) : go(addMonths(month, -1)))}>‹</button>
-          <button type="button" className="icon-btn" aria-label={day ? 'Next day' : 'Next month'} onClick={() => (day ? navigate(`/day/${addDays(day, 1)}`) : go(addMonths(month, 1)))}>›</button>
+    <main className={`app view-${view}`}>
+      <header className="top">
+        <h1 aria-live="polite">{titleFor(view, month, days)}</h1>
+        <div className="top-nav">
+          <button type="button" className="icon-btn" aria-label={`Previous ${unit}`} onClick={() => step(-1)}>‹</button>
+          <button type="button" className="pill" disabled={showsToday} onClick={() => navigate(path(view, today))}>Today</button>
+          <button type="button" className="icon-btn" aria-label={`Next ${unit}`} onClick={() => step(1)}>›</button>
         </div>
+        <nav className="tabs" aria-label="Views">
+          {TABS.map(([v, label]) => (
+            <Link key={v} className={`tab${v === view ? ' on' : ''}`} to={path(v, anchor)} aria-current={v === view ? 'page' : undefined}>{label}</Link>
+          ))}
+        </nav>
+        <button type="button" className="add-btn" onClick={() => add(null, view === 'day' ? anchor : today)}><b aria-hidden="true">+</b><span>Add task</span></button>
       </header>
 
-      <div className="area-tabs tabs-row">
-        <nav className="tabs" aria-label="Views">
-          <Link className={`tab${day ? '' : ' on'}`} to={month === today.slice(0, 7) ? '/' : `/?m=${month}`} aria-current={day ? undefined : 'page'}>Month</Link>
-          <Link className={`tab${day ? ' on' : ''}`} to={`/day/${day ?? panelDay}`} aria-current={day ? 'page' : undefined}>Day</Link>
-          <Link className="tab" to="/list">List</Link>
-        </nav>
-        <button type="button" className={`pill${draw ? ' on' : ''}`} aria-pressed={draw} onClick={() => setDraw(!draw)}>✏️ Draw</button>
-      </div>
+      <StatusSummary tasks={inView} now={now} only={only} onOnly={setOnly} />
 
-      <div className="area-board">
+      <div className="stage">
         {!online && <p className="notice notice-info" role="status">You’re offline. You can look at what’s loaded, but changes need a connection.</p>}
-        {error && !tasks && (
-          <p className="notice notice-error" role="alert">
-            {error === 'offline' ? 'No connection.' : 'Could not load your tasks.'}{' '}
-            <button type="button" className="linklike" onClick={() => void reload()}>Try again</button>
+        {error && (
+          <p className={`notice ${tasks ? 'notice-info' : 'notice-error'}`} role={tasks ? 'status' : 'alert'}>
+            {tasks ? 'Showing saved tasks.' : error === 'offline' ? 'No connection.' : 'Could not load your tasks.'}{' '}
+            <button type="button" className="linklike" onClick={refresh}>Try again</button>
           </p>
         )}
-        {error && tasks && <p className="notice notice-info" role="status">Showing saved tasks. <button type="button" className="linklike" onClick={() => void reload()}>Refresh</button></p>}
-        {note && <p className="notice notice-info" role="status">{note}</p>}
-        {draw && <p className="hint">Draw mode: drag across {day ? 'hours' : 'days'} to make a task. Swiping is paused.</p>}
-
-        <div className={`board-wrap${loading && !tasks ? ' loading' : ''}`} {...swipeHandlers}>
-          {day ? (
-            <DayBoard day={day} tasks={list} isToday={day === today} nowMinute={now} drawMode={draw} onOpenTask={setSelected} onDraw={(r) => { setDraw(false); openForm(r) }} />
-          ) : (
-            <MonthBoard month={month} tasks={list} today={today} drawMode={draw} freshId={fresh} onOpenDay={(d) => navigate(`/day/${d}`)} onOpenTask={setSelected} onDraw={(r) => { setDraw(false); openForm(r) }} />
-          )}
-          {loading && !tasks && <p className="board-loading" role="status">Loading…</p>}
+        <div className={`stage-view${loading && !tasks ? ' loading' : ''}`} {...(view === 'list' ? {} : swipeHandlers)}>
+          {view === 'month' && <MonthBoard month={month} {...calendar} />}
+          {byDay && <TimeGrid days={days} {...calendar} />}
+          {view === 'list' && <StatusBoard tasks={inView} now={now} only={only} onOpenTask={setSelected} onStatus={setStatus} />}
+          {loading && !tasks && <p className="stage-loading" role="status">Loading…</p>}
         </div>
-
       </div>
 
-      <section className="area-panel day-panel" aria-label={`Tasks on ${dayLabel(panelDay)}`}>
-        <h2>{dayLabel(panelDay).replace(/^(\w+), (\d+ \w+).*$/, '$1 $2')}{panelDay === today && <span className="today-tag">Today</span>}</h2>
-        {panelTasks.length === 0 ? <p className="hint">Nothing planned.</p> : (
-          <ul>
-            {panelTasks.map((t) => (
-              <li key={t.id}>
-                <button type="button" className="row-btn" onClick={() => setSelected(t)}>
-                  <span className="dot" style={{ background: KIND_COLOR[t.type] }} aria-hidden="true" />
-                  <strong>{t.name}</strong>
-                  <span className="meta">{KIND_LABEL[t.type]} · {t.days.length === 1 ? `${minuteText(istDayMinute(t.start).minute)} – ${minuteText(istDayMinute(t.end).minute)}` : `${formatIst(t.start)} – ${formatIst(t.end)}`}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {!day && <Link className="btn" to={`/day/${panelDay}`}>Open this day’s timeline</Link>}
-        <div className="add-row">
-          <button type="button" className="add-btn" aria-label="Add a task" onClick={() => openForm()}>＋</button>
-        </div>
-      </section>
-
-      <div className="area-extra">
-        <details className="legend">
-          <summary>What the objects mean</summary>
-          <ul aria-label="What the objects mean">
-            {(types.length ? types : (['log', 'ladder', 'snake', 'tree'] as const).map((t, i) => ({ type: t, label: KIND_LABEL[t], priority: i + 1, rule: '' }))).map((t) => (
-              <li key={t.type}>
-                <span className="chip" style={{ background: KIND_COLOR[t.type] }} aria-hidden="true">{KIND_ICON[t.type]}</span>
-                <span><strong>{t.label}</strong>{t.rule && <> · {t.rule.toLowerCase()}</>}</span>
-              </li>
-            ))}
-          </ul>
-        </details>
-        <footer className="board-foot">
-          <button type="button" className="linklike" onClick={() => void reload()}>Refresh</button>
-          <button type="button" className="linklike" onClick={() => void backup()}>Download my backup</button>
-          <button type="button" className="linklike" onClick={() => void flushPendingDeletes().then(logOut).then(() => { clearTaskCache(); navigate('/login', { replace: true }) })}>Log out</button>
+      <aside className="side">
+        <TaskPanel day={panelDay} isToday={panelDay === today} tasks={panelTasks} overdue={overdue} now={now} onOpenTask={setSelected} onStatus={setStatus} />
+        <footer className="foot">
+          <button type="button" className="linklike" onClick={refresh}>Refresh</button>
+          <button type="button" className="linklike" onClick={() => void backup()}>Download backup</button>
+          <button type="button" className="linklike" onClick={() => void leave()}>Log out</button>
         </footer>
-      </div>
-
-      {day && <button type="button" className="fab fab-narrow" aria-label="Add a task" onClick={() => openForm()}>＋</button>}
+      </aside>
 
       {form && (
         <TaskForm
-          initialStart={form.start}
-          initialEnd={form.end}
+          task={form.task}
+          initial={form}
+          now={now}
           onClose={() => setForm(null)}
           onSaved={(t) => {
+            const isNew = !form.task
             setForm(null)
-            setFresh(t.id)
-            setNote(`Saved “${t.name}” as a ${KIND_LABEL[t.type].toLowerCase()}.`)
-            if (!day && !t.months.includes(month)) go(t.months[0])
+            setOnly(null) // a filter must not hide what was just saved
+            setNote({ text: isNew ? `Added “${t.name}”.` : `Saved “${t.name}”.` })
+            const visible = byDay ? t.days.some((d) => days.includes(d)) : t.months.includes(month)
+            if (!visible) navigate(path(view, t.days[0]))
           }}
         />
       )}
-      {selected && (
+      {open && !form && (
         <TaskDetail
-          task={selected}
+          task={open}
+          now={now}
           onClose={() => setSelected(null)}
-          onDelete={() => {
-            const t = selected
+          onStatus={setStatus}
+          onEdit={() => {
             setSelected(null)
-            setNote(null)
-            scheduleDelete(t, setNote)
+            setForm({ task: open, start: '', end: '' })
           }}
+          onDelete={() => remove(open)}
         />
       )}
-      <UndoToasts />
+      <UndoToasts note={note} onDone={() => setNote(null)} />
     </main>
   )
 }
