@@ -2,6 +2,10 @@
 
 Status: **proposal — needs your sign-off.** Change anything here before Phase 2 builds on it.
 
+> **Since 21 December 2026** the palette, thick outlines and pawn below still apply, but the 1–100 board and the drawn
+> snakes, ladders, trees and logs do not: see the note at the top of [ROADMAP.md](ROADMAP.md). Status colours are the
+> `--s-*` variables in `src/index.css`.
+
 ## Mood
 
 Warm, outdoorsy, storybook. A sunny meadow board game: rounded shapes, thick outlines,

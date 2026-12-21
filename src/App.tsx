@@ -1,10 +1,9 @@
+import type { ReactElement } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { PublicOnly, RequireSignedIn, RequireVerified } from './auth/guards'
 import ForgotPassword from './pages/ForgotPassword'
 import BoardPage from './pages/BoardPage'
-import Tasks from './pages/Tasks'
-import Demo from './pages/Demo'
 import ErrorBoundary from './components/ErrorBoundary'
 import Login from './pages/Login'
 import SignUp from './pages/SignUp'
@@ -21,15 +20,26 @@ function NotConfigured() {
   )
 }
 
+/** The four views, mounted at `base`. */
+function boardRoutes(base: string, wrap: (page: ReactElement) => ReactElement) {
+  return (
+    <Route path={base || '/'}>
+      <Route index element={wrap(<BoardPage view="month" base={base} />)} />
+      <Route path="week/:day" element={wrap(<BoardPage view="week" base={base} />)} />
+      <Route path="day/:day" element={wrap(<BoardPage view="day" base={base} />)} />
+      <Route path="list" element={wrap(<BoardPage view="list" base={base} />)} />
+    </Route>
+  )
+}
+
 function AppRoutes() {
   const { configured } = useAuth()
   if (!configured) return <NotConfigured />
   return (
     <Routes>
-      <Route path="/" element={<RequireVerified><BoardPage /></RequireVerified>} />
-      <Route path="/day/:day" element={<RequireVerified><BoardPage /></RequireVerified>} />
-      <Route path="/list" element={<RequireVerified><Tasks /></RequireVerified>} />
-      {import.meta.env.DEV && <Route path="/demo" element={<Demo />} />}
+      {boardRoutes('', (page) => <RequireVerified>{page}</RequireVerified>)}
+      {/* No login: talks to `npm run demo:api`. Only in `npm run dev`, never in the deployed build. */}
+      {import.meta.env.DEV && boardRoutes('/demo', (page) => page)}
       <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
       <Route path="/signup" element={<PublicOnly><SignUp /></PublicOnly>} />
       <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />

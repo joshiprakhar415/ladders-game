@@ -9,12 +9,12 @@ touch the next day.
 """
 
 import unicodedata
-from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
 
 MAX_NAME_LENGTH = 100
+MAX_DESCRIPTION_LENGTH = 1000
 MAX_DURATION = timedelta(days=366)
 # Years the calendar accepts. Outside this the IST conversion can overflow and nobody plans that far.
 MIN_START = datetime(2000, 1, 1, tzinfo=timezone.utc)
@@ -30,33 +30,10 @@ class TaskRuleError(ValueError):
         self.message = message
 
 
-@dataclass(frozen=True)
-class ObjectType:
-    type: str
-    label: str
-    priority: int  # 1 is checked first
-    rule: str  # plain-language rule, shown in the app
-
-
-# The one place that decides what a task looks like on the board. The frontend reads this through the API.
-# "Days" = calendar days the task touches in IST. Rules are checked in priority order.
-OBJECT_TYPES: tuple[ObjectType, ...] = (
-    ObjectType("log", "Log", 1, "Touches 4 or more days"),
-    ObjectType("ladder", "Ladder", 2, "2–3 days and crosses into the next month"),
-    ObjectType("snake", "Snake", 3, "2–3 days, within one month"),
-    ObjectType("tree", "Tree", 4, "Starts and ends on the same day"),
-)
-
-
-def object_type(day_count: int, month_count: int = 1) -> str:
-    """Object type for a task that touches `day_count` calendar days (IST) across `month_count` months."""
-    if day_count < 1 or month_count < 1:
-        raise ValueError("a task touches at least one day")
-    if day_count >= 4:
-        return "log"
-    if day_count == 1:
-        return "tree"
-    return "ladder" if month_count > 1 else "snake"
+# What a person can set. "Overdue" is never stored: a task is overdue when its end has passed and it is not
+# completed, so it depends on the clock and the app works it out as time moves (src/lib/status.ts).
+STATUSES = ("pending", "in_progress", "completed")
+DEFAULT_STATUS = "pending"
 
 
 def to_utc_minute(value: datetime) -> datetime:
@@ -89,6 +66,14 @@ def validate_task(name: str, start: datetime, end: datetime) -> tuple[str, datet
     return clean, s, e
 
 
+def clean_description(text: str | None) -> str:
+    """The optional description, trimmed. Line breaks are kept."""
+    clean = (text or "").replace("\r\n", "\n").strip()
+    if len(clean) > MAX_DESCRIPTION_LENGTH:
+        raise TaskRuleError("description_too_long", f"Keep the description under {MAX_DESCRIPTION_LENGTH} characters.")
+    return clean
+
+
 def days_touched(start: datetime, end: datetime) -> list[date]:
     """Calendar days (IST) a task touches, in order. The end instant itself is not included."""
     first = start.astimezone(IST).date()
@@ -106,15 +91,13 @@ def months_touched(start: datetime, end: datetime) -> list[str]:
     return seen
 
 
-def classify(start: datetime, end: datetime) -> dict[str, object]:
-    days = days_touched(start, end)
-    months = months_touched(start, end)
-    return {
-        "type": object_type(len(days), len(months)),
-        "dayCount": len(days),
-        "days": [d.isoformat() for d in days],
-        "months": months,
-    }
+def is_finished(status: str | None) -> bool:
+    return status == "completed"
+
+
+def is_long(start: datetime, end: datetime) -> bool:
+    """A day or more: a project or a trip that runs in the background, not an appointment that blocks the time."""
+    return end - start >= timedelta(days=1)
 
 
 def overlaps(a_start: datetime, a_end: datetime, b_start: datetime, b_end: datetime) -> bool:

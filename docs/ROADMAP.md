@@ -4,6 +4,12 @@
 tasks are objects on the board (tree, snake, ladder, log), and a token marks today.
 It is **not** a dice game. There are no turns, dice or opponents.
 
+> **Changed on 21 December 2026.** The owner asked for an overview you can understand without reading, working like
+> Google Calendar and Jira. Objects no longer stand for a task's length: a task is a named bar coloured by status, and
+> the pieces are the statuses (log = pending, token = in progress, ladder = completed, snake = overdue). Tasks gained a
+> description and a status, can be edited and dragged, and there are week and status views. This replaces the object
+> rules in Phase 3, the board drawings in Phase 4 and the 2.5D visuals in Phase 5. The README describes the app as built.
+
 ## Phase 1: Foundation and setup (done)
 Vite + React + TypeScript frontend, FastAPI in `/api` on Vercel, Firebase Auth + Firestore, service-account key in a
 Vercel env var, `GET /api/health`, Git → Vercel auto-deploy with previews, art direction.

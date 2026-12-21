@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:api": ".venv/Scripts/python -m pytest -q"
+    "test:api": ".venv/Scripts/python -m pytest -q",
+    "demo:api": ".venv/Scripts/python scripts/demo_api.py"
   },
   "dependencies": {
     "firebase": "^13.4.0",

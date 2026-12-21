@@ -1,49 +1,44 @@
 import { auth } from './firebase'
 import { apiFetch } from './api'
 
-export type ObjectKind = 'tree' | 'ladder' | 'log' | 'snake'
+/** What is saved. "Overdue" is worked out from the clock: see status.ts. */
+export type StoredStatus = 'pending' | 'in_progress' | 'completed'
 
 export interface Task {
   id: string
   name: string
+  description: string
+  status: StoredStatus
   start: string
   end: string
   months: string[]
   days: string[]
-  dayCount: number
-  type: ObjectKind
 }
 
-export interface Classification {
-  type: ObjectKind
-  dayCount: number
-  days: string[]
-  months: string[]
+export interface TaskFields {
+  name: string
+  description: string
+  status: StoredStatus
+  start: string
+  end: string
 }
 
-export interface ObjectTypeInfo {
-  type: ObjectKind
-  label: string
-  priority: number
-  rule: string
-}
-
-export type CreateResult =
+export type SaveResult =
   | { saved: true; task: Task; overlaps: Task[] }
   | { saved: false; warning: 'overlap'; overlaps: Task[] }
 
-export const createTask = (name: string, start: string, end: string, confirm = false) =>
-  apiFetch<CreateResult>('/api/tasks', { method: 'POST', json: { name, start, end, confirm } })
+export const createTask = (fields: TaskFields, confirm = false) =>
+  apiFetch<SaveResult>('/api/tasks', { method: 'POST', json: { ...fields, confirm } })
+
+export const updateTask = (id: string, changes: Partial<TaskFields>, confirm = false) =>
+  apiFetch<SaveResult>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', json: { ...changes, confirm } })
 
 export const listMonth = (month: string) => apiFetch<{ tasks: Task[] }>(`/api/tasks?month=${encodeURIComponent(month)}`)
 
+export const listOverdue = () => apiFetch<{ tasks: Task[] }>('/api/tasks/overdue')
+
 export const deleteTask = (id: string, keepalive = false) =>
   apiFetch<unknown>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE', keepalive })
-
-export const classify = (start: string, end: string) =>
-  apiFetch<Classification>(`/api/tasks/classify?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`)
-
-export const objectTypes = () => apiFetch<{ types: ObjectTypeInfo[] }>('/api/object-types')
 
 /** Downloads the user's own backup file. */
 export async function downloadBackup(): Promise<void> {

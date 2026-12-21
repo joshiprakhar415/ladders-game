@@ -1,14 +1,18 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { ApiError } from '../lib/api'
-import { formatDay, formatIst, istInputToIso } from '../lib/ist'
-import { addTaskToCache, isPendingDelete } from '../lib/taskStore'
-import { classify, createTask, type Classification, type Task } from '../lib/tasksApi'
+import { formatIst, istInputToIso, isoToInput } from '../lib/ist'
+import { statusAt, toStored } from '../lib/status'
+import { isPendingDelete, putTask } from '../lib/taskStore'
+import { createTask, updateTask, type StoredStatus, type Task } from '../lib/tasksApi'
 import Modal from './Modal'
-import { KIND_ICON, KIND_LABEL } from './kinds'
+import StatusPicker from './StatusPicker'
 
 interface Props {
-  initialStart: string
-  initialEnd: string
+  /** The task being edited, or null to add one. */
+  task: Task | null
+  /** Times to start with when adding (datetime-local values, IST). */
+  initial: { start: string; end: string }
+  now: number
   onClose: () => void
   onSaved: (task: Task) => void
 }
@@ -18,52 +22,46 @@ function message(e: unknown) {
   return 'Something went wrong. Please try again.'
 }
 
-/** The + form: name, start and end (IST). The preview comes from the API so the rules live in one place. */
-export default function TaskForm({ initialStart, initialEnd, onClose, onSaved }: Props) {
-  const [name, setName] = useState('')
-  const [start, setStart] = useState(initialStart)
-  const [end, setEnd] = useState(initialEnd)
+/** Add or edit a task. Name, start and end are required; the description is optional. */
+export default function TaskForm({ task, initial, now, onClose, onSaved }: Props) {
+  const [name, setName] = useState(task?.name ?? '')
+  const [description, setDescription] = useState(task?.description ?? '')
+  const [start, setStart] = useState(task ? isoToInput(task.start) : initial.start)
+  const [end, setEnd] = useState(task ? isoToInput(task.end) : initial.end)
+  const [status, setStatus] = useState<StoredStatus>(task?.status ?? 'pending')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [clashes, setClashes] = useState<Task[] | null>(null)
-  const [preview, setPreview] = useState<Classification | null>(null)
 
   const s = istInputToIso(start)
   const e = istInputToIso(end)
   const backwards = !!s && !!e && e <= s
+  const times = s && e && !backwards ? { start: s, end: e } : null
 
-  useEffect(() => {
-    if (!s || !e || e <= s) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPreview(null)
-      return
-    }
-    let stale = false
-    const t = setTimeout(() => {
-      classify(s, e)
-        .then((c) => !stale && setPreview(c))
-        .catch(() => !stale && setPreview(null))
-    }, 250)
-    return () => {
-      stale = true
-      clearTimeout(t)
-    }
-  }, [s, e])
+  /** Moving the start keeps the length, so the end rarely has to be fixed by hand. */
+  function changeStart(value: string) {
+    const next = istInputToIso(value)
+    if (next && times) setEnd(isoToInput(new Date(Date.parse(next) + Date.parse(times.end) - Date.parse(times.start)).toISOString()))
+    setStart(value)
+    setClashes(null)
+  }
 
   async function save(confirm: boolean) {
-    if (!s || !e) return setError('Pick a start and an end time.')
+    if (!times) return setError('Pick a start and an end time.')
     setBusy(true)
     setError(null)
+    const fields = { name, description, status, ...times }
+    const send = (sure: boolean) => (task ? updateTask(task.id, fields, sure) : createTask(fields, sure))
     try {
-      let r = await createTask(name, s, e, confirm)
+      let r = await send(confirm)
       if (!r.saved) {
         // Tasks you just deleted (still in the undo window) are not real clashes.
         const real = r.overlaps.filter((c) => !isPendingDelete(c.id))
         if (real.length) return setClashes(real)
-        r = await createTask(name, s, e, true)
+        r = await send(true)
         if (!r.saved) return
       }
-      addTaskToCache(r.task)
+      putTask(r.task)
       onSaved(r.task)
     } catch (err) {
       setError(message(err))
@@ -79,54 +77,62 @@ export default function TaskForm({ initialStart, initialEnd, onClose, onSaved }:
   }
 
   return (
-    <Modal title="Add a task" onClose={onClose}>
+    <Modal title={task ? 'Edit task' : 'Add a task'} onClose={onClose}>
       <form onSubmit={submit} className="task-form">
         <div className="field">
-          <label htmlFor="f-name">Task name</label>
+          <label htmlFor="f-name">Name</label>
           <div className="field-box">
-            <input id="f-name" value={name} maxLength={100} autoFocus onChange={(x) => setName(x.target.value)} required />
+            <input id="f-name" value={name} maxLength={100} autoFocus autoComplete="off" onChange={(x) => setName(x.target.value)} required />
           </div>
         </div>
         <div className="row2">
           <div className="field">
-            <label htmlFor="f-start">Starts (IST)</label>
+            <label htmlFor="f-start">Starts</label>
             <div className="field-box">
-              <input id="f-start" type="datetime-local" value={start} onChange={(x) => { setStart(x.target.value); setClashes(null) }} required />
+              <input id="f-start" type="datetime-local" value={start} onChange={(x) => changeStart(x.target.value)} required />
             </div>
           </div>
           <div className="field">
-            <label htmlFor="f-end">Ends (IST)</label>
+            <label htmlFor="f-end">Ends</label>
             <div className="field-box">
               <input id="f-end" type="datetime-local" value={end} onChange={(x) => { setEnd(x.target.value); setClashes(null) }} required />
             </div>
           </div>
         </div>
-        {preview && (
-          <p className="hint preview">
-            {KIND_ICON[preview.type]} This becomes a <strong>{KIND_LABEL[preview.type].toLowerCase()}</strong> ({preview.dayCount} {preview.dayCount === 1 ? 'day' : 'days'}: {formatDay(preview.days[0])}
-            {preview.days.length > 1 && ` – ${formatDay(preview.days[preview.days.length - 1])}`})
-          </p>
-        )}
         {backwards && <p className="notice notice-error" role="alert">The end must be after the start.</p>}
+        <div className="field">
+          <label htmlFor="f-desc">Description <small>(optional)</small></label>
+          <div className="field-box">
+            <textarea id="f-desc" value={description} maxLength={1000} rows={2} onChange={(x) => setDescription(x.target.value)} />
+          </div>
+        </div>
+        {times && (
+          <div className="field">
+            <span className="label">Status</span>
+            <StatusPicker times={times} value={statusAt({ status, ...times }, now)} now={now} onPick={(p) => setStatus(toStored(p, times, now))} />
+            <p className="hint">Updates by itself: In progress at the start time, Overdue if the end passes first.</p>
+          </div>
+        )}
         {error && <p className="notice notice-error" role="alert">{error}</p>}
-        {clashes && (
+        {clashes ? (
           <div className="notice notice-info" role="alert">
-            <p><strong>This overlaps another task:</strong></p>
+            <p><strong>You already have something at this time:</strong></p>
             <ul>
               {clashes.map((c) => (
-                <li key={c.id}>{c.name} ({formatIst(c.start)} → {formatIst(c.end)})</li>
+                <li key={c.id}>{c.name} ({formatIst(c.start)} – {formatIst(c.end)})</li>
               ))}
             </ul>
             <div className="actions">
-              <button type="button" className="btn" disabled={busy} onClick={() => void save(true)}>Save anyway</button>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save(true)}>Save anyway</button>
               <button type="button" className="btn btn-quiet" onClick={() => setClashes(null)}>Change times</button>
             </div>
           </div>
+        ) : (
+          <div className="actions">
+            <button type="submit" className="btn btn-primary" disabled={busy || !name.trim() || !times}>{busy ? 'Saving…' : task ? 'Save changes' : 'Add task'}</button>
+            <button type="button" className="btn btn-quiet" onClick={onClose}>Cancel</button>
+          </div>
         )}
-        <div className="actions">
-          <button type="submit" className="btn" disabled={busy || !name.trim() || backwards}>{busy ? 'Saving…' : 'Add task'}</button>
-          <button type="button" className="btn btn-quiet" onClick={onClose}>Cancel</button>
-        </div>
       </form>
     </Modal>
   )

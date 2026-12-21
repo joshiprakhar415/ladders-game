@@ -4,3 +4,4 @@ docs
 tests
 pytest.ini
 requirements-dev.txt
+scripts
